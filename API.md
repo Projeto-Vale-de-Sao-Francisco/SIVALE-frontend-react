@@ -1,4 +1,4 @@
-# Integração com a API — Campo Vivo
+# Integração com a API — SIVALE
 
 O front fala com o backend NestJS por `src/api/client.js`. O contrato do backend, lido do código dele (commit `50d6f6e`), está em [`CONTRATO-BACKEND.md`](CONTRATO-BACKEND.md). Este arquivo descreve **o que o front usa**. Não foi validado contra o backend publicado.
 

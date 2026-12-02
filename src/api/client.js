@@ -1,4 +1,4 @@
-/* Cliente da API do Campo Vivo (ES module).
+/* Cliente da API do SIVALE (ES module).
  * Configure pelo .env (VITE_API_URL / VITE_USE_MOCK) ou edite CONFIG.
  * Se os nomes dos campos da sua API forem diferentes, ajuste só os adaptadores em MAP.
  * Modo padrão: API real. Demonstração (VITE_USE_MOCK=true): nenhuma chamada de rede; a interface usa dados ilustrativos.

@@ -1,4 +1,4 @@
-# Campo Vivo · Monitoramento Agrícola IoT (React + Vite)
+# SIVALE · Monitoramento Agrícola IoT (React + Vite)
 
 Front-end do sistema de monitoramento agrícola, migrado do protótipo HTML para **React 18 + Vite 5**, com **mapa real (Leaflet + imagens de satélite Esri / OpenStreetMap)** e layout responsivo (desktop, tablet e celular). Também pode ser instalado como PWA (manifest incluso).
 

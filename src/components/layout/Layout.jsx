@@ -9,7 +9,7 @@ export function Sidebar() {
   const [tip, setTip] = useState(null);
   return (
     <aside className="sidebar">
-      <div className="logo" title="Campo Vivo"><Icon n="eco" fill /></div>
+      <div className="logo" title="SIVALE"><Icon n="eco" fill /></div>
       <nav aria-label="Menu principal">
         {M.nav.map(([k, label, icon]) => (
           <button key={k} className={'nav-btn' + (S.screen === k ? ' on' : '')} aria-label={label} aria-current={S.screen === k ? 'page' : undefined}
