@@ -36,7 +36,7 @@ export default function Farms() {
       </div>
 
       {!api.isMock && <TeamCard />}
-      {!api.isMock && <CompaniesCard />}
+      {!api.isMock && !M.access.visitor && <CompaniesCard />}
       {api.isMock && <div className="card clip">
         <div className="card-h pad"><h3 className="ttl">Produtores <span className="cnt">· {S.produtores.length}</span></h3>{canFarm && <button className="btn btn-orange" onClick={() => open('produtor')}><Icon n="person_add" />Novo produtor / empresa</button>}</div>
         <DataTable minW={720} rows={S.produtores} rowKey={(r, i) => r.id ?? r.nome + i}

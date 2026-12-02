@@ -3,7 +3,7 @@ import AgroAPI from '../api/client.js';
 import * as D from '../data/mock.js';
 import { buildModel } from './model.js';
 import { initialData, catalogPatch } from './catalog.js';
-import { EXPIRED_MSG, signedOut, signedIn, signIn, restoreSession, loginEmailValue } from './session.js';
+import { EXPIRED_MSG, signedOut, signedIn, signIn, signInVisitor, isVisitor, restoreSession, loginEmailValue } from './session.js';
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -59,7 +59,7 @@ export function AppProvider({ children }) {
   const loadDevices = useCallback(() => apply(AgroAPI.sensores.list(), r => ({ apiSensors: r })), [apply]);
   const loadLive = useCallback(() => {
     apply(AgroAPI.leituras.ultimas(), r => ({ apiLatest: r }));
-    apply(AgroAPI.alertas.list(), r => ({ apiAlerts: r }));
+    if (!AgroAPI.auth.isVisitor) apply(AgroAPI.alertas.list(), r => ({ apiAlerts: r }));
   }, [apply]);
 
   const loadEmpresas = useCallback(() => {
@@ -87,6 +87,7 @@ export function AppProvider({ children }) {
   }, [set]);
   const loadSummary = useCallback(id => apply(AgroAPI.dashboard.leituras(id), r => ({ apiResumo: r })), [apply]);
   const loadMarket = useCallback(() => {
+    if (AgroAPI.auth.isVisitor) return;
     apply(AgroAPI.mercado.list(), r => ({ apiMercado: r }));
     apply(AgroAPI.mercado.resumo(), r => ({ apiMercadoResumo: r }));
   }, [apply]);
@@ -128,7 +129,7 @@ export function AppProvider({ children }) {
   const loadAll = useCallback(user => {
     if (AgroAPI.isMock || !user) return;
     const legacy = user.acessoGlobal === undefined;
-    if (!legacy && !user.acessoGlobal && user.tipo === 'COMUM') return;
+    if (!legacy && !user.acessoGlobal && user.tipo === 'COMUM' && !isVisitor(user)) return;
     if (!legacy && !user.acessoGlobal && !(user.propriedades || []).length) {
       set({ catalog: 'ok', apiError: '' });
       AgroAPI.culturas.list().then(r => r && set({ culturas: r })).catch(apiErr);
@@ -145,6 +146,20 @@ export function AppProvider({ children }) {
     loadMarket();
   }, [set, apiErr, loadDevices, loadLive, loadMarket]);
 
+  // ---------- acesso visitante: renovação ----------
+  const visitorTimer = useRef();
+  const stopVisitor = useCallback(() => clearTimeout(visitorTimer.current), []);
+  const scheduleVisitor = useCallback(expiresIn => {
+    clearTimeout(visitorTimer.current);
+    const ms = Math.max(30, (Number(expiresIn) || 900) - 60) * 1000;
+    visitorTimer.current = setTimeout(() => {
+      if (!AgroAPI.auth.isVisitor) return;
+      // se a renovação falhar, o token atual expira e a sessão termina pelo aviso de 401
+      AgroAPI.auth.renewVisitor().then(r => { if (r) scheduleVisitor(r.expiresIn); }).catch(() => {});
+    }, ms);
+  }, []);
+  useEffect(() => stopVisitor, [stopVisitor]);
+
   // ---------- ciclo de vida ----------
   useEffect(() => {
     let active = true;
@@ -154,7 +169,7 @@ export function AppProvider({ children }) {
       if (p.logged) loadAll(p.user);
     });
     // sessão encerrada: os dados do usuário anterior são apagados
-    const onUnauth = () => set({ ...signedOut(EXPIRED_MSG), ...(AgroAPI.isMock ? {} : initialData(false)) });
+    const onUnauth = () => { clearTimeout(visitorTimer.current); set({ ...signedOut(EXPIRED_MSG), ...(AgroAPI.isMock ? {} : initialData(false)) }); };
     window.addEventListener('campovivo:unauthorized', onUnauth);
     const onHash = () => set({ screen: screenFromHash() });
     window.addEventListener('hashchange', onHash);
@@ -207,11 +222,23 @@ export function AppProvider({ children }) {
         })
         .catch(err => set({ loggingIn: false, loginErr: err.message || 'Não foi possível entrar.' }));
     },
+    visitor: () => {
+      if (AgroAPI.isMock || ref.current.loggingIn) return;
+      set({ loggingIn: 'visitante', loginErr: '' });
+      signInVisitor(AgroAPI)
+        .then(({ expiresIn, ...patch }) => {
+          set({ loggingIn: false, loginPwd: '', screen: 'overview', logoutAsk: false, ...patch });
+          scheduleVisitor(expiresIn);
+          loadAll(patch.user);
+        })
+        .catch(err => set({ loggingIn: false, loginErr: err.message || 'Não foi possível entrar como visitante.' }));
+    },
     logout: () => {
+      stopVisitor();
       AgroAPI.auth.logout();
       set(s => ({ ...signedOut(), ...(AgroAPI.isMock ? {} : initialData(false)), role: AgroAPI.isMock ? s.role : 'comum', screen: 'overview', logoutAsk: false, moreOpen: false, notifOpen: false, modal: null, draft: null, exportOpen: false, farmModal: false }));
     }
-  }), [set, showToast, apiErr, loadAll, loadDevices, loadHist, loadSummary, loadIndicators, loadMarket, loadUsers, loadPredictions, loadVigor, loadEmpresas, loadEquipe, refreshMe, loadMarketForecast]);
+  }), [set, showToast, apiErr, scheduleVisitor, stopVisitor, loadAll, loadDevices, loadHist, loadSummary, loadIndicators, loadMarket, loadUsers, loadPredictions, loadVigor, loadEmpresas, loadEquipe, refreshMe, loadMarketForecast]);
 
   const value = useMemo(() => ({ S, set, M, A: actions, api: AgroAPI }), [S, set, M, actions]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

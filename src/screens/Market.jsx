@@ -79,7 +79,7 @@ function MarketReal() {
 
 export default function Market() {
   const { S, M, set, api } = useApp();
-  if (!api.isMock) return <div className="stack"><MarketReal /><MarketForecast /></div>;
+  if (!api.isMock) return <div className="stack">{!M.access.visitor && <MarketReal />}<MarketForecast /></div>;
   const cults = Object.keys(MARKET_BASE);
   const mkCult = MARKET_BASE[S.mkCult] ? S.mkCult : cults[0];
   const [pb, pu] = MARKET_BASE[mkCult];

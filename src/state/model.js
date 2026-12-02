@@ -54,7 +54,9 @@ export function buildModel(S) {
   const tipo = S.user && S.user.tipo;
   const role = AgroAPI.isMock
     ? ROLES.find(r => r.v === S.role) || { v: 'comum', label: 'Usuário', nome: 'Usuário' }
-    : { v: tipo, label: roleLabel(tipo) + (access.papel && access.papel !== tipo ? ' · ' + roleLabel(access.papel) + ' nesta propriedade' : ''), nome: roleLabel(tipo) };
+    : access.visitor
+      ? { v: 'VISITANTE', label: 'Visitante · somente leitura', nome: 'Visitante' }
+      : { v: tipo, label: roleLabel(tipo) + (access.papel && access.papel !== tipo ? ' · ' + roleLabel(access.papel) + ' nesta propriedade' : ''), nome: roleLabel(tipo) };
   const acc = access.acc;
   const nav = NAV.filter(([k]) => acc[k]);
   const userName = (S.user && S.user.nome) || (AgroAPI.isMock ? role.nome : (S.user && S.user.email) || role.label);

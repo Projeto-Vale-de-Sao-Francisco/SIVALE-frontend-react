@@ -3,7 +3,7 @@
 
 export const EXPIRED_MSG = 'Sua sessão expirou. Entre novamente.';
 
-const LABELS = { ADMIN: 'Administrador', PROPRIETARIO: 'Proprietário', PRODUTOR: 'Produtor', AGRONOMO: 'Agrônomo', COMUM: 'Aguardando classificação' };
+const LABELS = { ADMIN: 'Administrador', PROPRIETARIO: 'Proprietário', PRODUTOR: 'Produtor', AGRONOMO: 'Agrônomo', COMUM: 'Aguardando classificação', VISITANTE: 'Visitante' };
 export const roleLabel = tipo => LABELS[tipo] || tipo;
 
 // Mantido para a demonstração e para backends antigos: só ADMIN vira administrador.
@@ -26,6 +26,7 @@ export function accessFor(user, farmId) {
     return { state: 'legado', acc: { ...filled(admin ? 2 : 1), adm: admin ? 2 : 0 }, caps: { alertsResolver: admin }, papel: null };
   }
   if (user.acessoGlobal) return { state: 'ok', acc: filled(2), caps: { alertsResolver: true }, papel: null };
+  if (isVisitor(user)) return visitorAccess(user, farmId);
   if (user.tipo === 'COMUM') return { state: 'pendente', acc: filled(0), caps: NO_CAPS, papel: null };
 
   const global = new Set(user.permissoesGlobais || []);
@@ -50,6 +51,29 @@ export function accessFor(user, farmId) {
 }
 
 export const isAdmin = user => !!(user && user.acessoGlobal);
+/** Acesso visitante: JWT temporário, somente leitura, só nas propriedades que o backend liberou. */
+export const isVisitor = user => !!(user && user.visitante);
+
+// O backend nega ao visitante alertas, IoT (equipamentos), equipe, empresas, cadastros e administração.
+// A interface também nunca oferece edição, mesmo que alguma permissão de escrita apareça.
+function visitorAccess(user, farmId) {
+  const link = (user.propriedades || []).find(p => p.id === farmId);
+  const can = new Set(link ? link.permissoes || [] : []);
+  const read = perm => (can.has(perm) ? 1 : 0);
+  const acc = {
+    ...filled(0),
+    overview: read('dashboard:consultar'),
+    mapa: read('lotes:consultar'),
+    mon: read('readings:consultar'),
+    faz: (user.propriedades || []).length ? 1 : 0,
+    tal: read('lotes:consultar'),
+    col: read('lotes:consultar'),
+    // predições e previsão de mercado são publicações liberadas ao visitante pelo contrato
+    ia: 1,
+    mk: 1
+  };
+  return { state: (user.propriedades || []).length ? 'ok' : 'sem-vinculo', acc, caps: NO_CAPS, papel: 'VISITANTE', visitor: true };
+}
 /** ADMIN ou papel PROPRIETARIO ativo na propriedade: pode editá-la e gerenciar a equipe. */
 export const canManageTeam = (user, farmId) => isAdmin(user) || !!(user && (user.propriedades || []).some(p => p.id === farmId && p.papel === 'PROPRIETARIO'));
 
@@ -68,6 +92,23 @@ export async function signIn(api, email, senha) {
     api.auth.discard();
     throw new Error('Não foi possível carregar o perfil da conta. ' + (e.message || ''));
   }
+}
+
+/** Acesso visitante: emite o token temporário e confirma o perfil em /auth/me antes de liberar as telas. */
+export async function signInVisitor(api) {
+  const { expiresIn } = await api.auth.visitor();
+  let user;
+  try {
+    user = await api.auth.me();
+  } catch (e) {
+    api.auth.discard();
+    throw new Error('Não foi possível carregar o acesso de visitante. ' + (e.message || ''));
+  }
+  if (!isVisitor(user)) {
+    api.auth.discard();
+    throw new Error('O servidor não confirmou o acesso de visitante.');
+  }
+  return { ...signedIn(user), expiresIn };
 }
 
 /** Valida o token salvo. null = não havia sessão; senão, o trecho de estado a aplicar. */

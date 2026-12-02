@@ -204,7 +204,7 @@ export default function MapScreen() {
             <div className="map-actions">
               {canEdit && <button className="btn btn-orange" onClick={A.startDraw}><Icon n="add" />Novo talhão</button>}
               <button className="btn btn-ghost hide-m" onClick={() => set({ exportOpen: true })}>Exportar</button>
-              <button className="icon-btn" style={{ width: 36, height: 36 }} onClick={() => set(s => ({ notifOpen: !s.notifOpen }))} aria-label="Notificações"><Icon n="notifications" size={19} /></button>
+              {M.acc.al > 0 && <button className="icon-btn" style={{ width: 36, height: 36 }} onClick={() => set(s => ({ notifOpen: !s.notifOpen }))} aria-label="Notificações"><Icon n="notifications" size={19} /></button>}
             </div>
           </div>
 

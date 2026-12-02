@@ -206,7 +206,7 @@ export default function Overview() {
           {propSit.map((p, i) => (
             <button key={p.id ?? i} className="between" onClick={() => A.selectFarm(i)} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--soft)', border: i === S.farm ? '1.5px solid var(--green)' : '1.5px solid transparent', cursor: 'pointer', textAlign: 'left' }}>
               <div className="tblock"><span style={{ fontSize: 13.5, fontWeight: 600 }}>{p.nome}</span><span style={{ fontSize: 12, color: 'var(--muted)' }}>{p.mun}, {p.uf} · {p.talhoes} talhões · {p.sens} sensores</span></div>
-              <Badge k={M.alertsReady ? p.k : 'mute'}>{!M.alertsReady ? 'Alertas indisponíveis' : p.al ? p.al + (p.al > 1 ? ' alertas críticos' : ' alerta crítico') : api.isMock ? 'Normal' : 'Sem alerta crítico'}</Badge>
+              {M.acc.al > 0 && <Badge k={M.alertsReady ? p.k : 'mute'}>{!M.alertsReady ? 'Alertas indisponíveis' : p.al ? p.al + (p.al > 1 ? ' alertas críticos' : ' alerta crítico') : api.isMock ? 'Normal' : 'Sem alerta crítico'}</Badge>}
             </button>
           ))}
         </div>

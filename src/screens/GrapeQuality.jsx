@@ -14,7 +14,8 @@ export default function GrapeQuality() {
   const { S, api } = useApp();
   const [form, setForm] = useState({});
   const [state, setState] = useState({});
-  const allowed = !!(S.user && (S.user.acessoGlobal || (S.user.permissoesGlobais || []).includes('ia:qualidade-uva')));
+  // a estimativa é um POST de inferência: negado ao visitante
+  const allowed = !!(S.user && !S.user.visitante && (S.user.acessoGlobal || (S.user.permissoesGlobais || []).includes('ia:qualidade-uva')));
   if (!allowed) return null;
   const submit = e => {
     e.preventDefault();

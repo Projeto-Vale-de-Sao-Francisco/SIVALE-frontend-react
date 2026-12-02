@@ -53,9 +53,11 @@ export function Header() {
         </button>
         <span className="pill hide-m"><Icon n="badge" size={17} style={{ color: '#2563A0' }} />{M.role.label}</span>
         {M.sensorsReady && <span className="pill hide-m">{api.isMock && <span className="dot-live" />}{M.online}/{M.sens.length} sensores {api.isMock ? 'online' : 'ativos'}</span>}
-        <button className="icon-btn" onClick={() => set(s => ({ notifOpen: !s.notifOpen }))} aria-label="Notificações">
-          <Icon n="notifications" />{M.notifAlerts.some(a => !M.isAcked(a) && !S.readAll[a.key]) && <span className="ndot" />}
-        </button>
+        {M.acc.al > 0 && (
+          <button className="icon-btn" onClick={() => set(s => ({ notifOpen: !s.notifOpen }))} aria-label="Notificações">
+            <Icon n="notifications" />{M.notifAlerts.some(a => !M.isAcked(a) && !S.readAll[a.key]) && <span className="ndot" />}
+          </button>
+        )}
       </div>
     </header>
   );

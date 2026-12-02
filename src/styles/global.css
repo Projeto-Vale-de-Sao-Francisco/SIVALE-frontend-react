@@ -163,6 +163,7 @@ button.pill .txt { overflow: hidden; text-overflow: ellipsis; }
 .notice .ms { font-size: 19px; }
 .notice.err { background: #FBE3DE; color: #B3321F; }
 .notice.warn { background: #FCF3D9; color: #7A5A0E; }
+.notice.info { background: #E6F0F8; color: #1F4E79; }
 .empty { padding: 24px; text-align: center; font-size: 13px; color: var(--muted); }
 
 /* ===================== Botões, chips, segmentos ===================== */

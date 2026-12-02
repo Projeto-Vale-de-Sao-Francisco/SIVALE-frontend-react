@@ -16,6 +16,9 @@ O front fala com o backend NestJS por `src/api/client.js`. O contrato do backend
 | Entrar | `POST /auth/login` → `{ accessToken, user: { id, nome, email, tipo } }` |
 | Recarregar com token | `GET /auth/me` |
 | Sair | `POST /auth/logout` |
+| Entrar como visitante | `POST /auth/visitante` com corpo `{}` e sem Authorization → `{ accessToken, expiresIn, user: { visitante: true } }`, seguido de `GET /auth/me` |
+| Visitante: renovação | a mesma emissão, 60 s antes de `expiresIn` acabar |
+| Visitante: sair | só descarta o token local (sem `/auth/logout`, que revogaria todos os visitantes) |
 | Após entrar | `GET /lotes`, `/culturas`, `/devices`, `/readings/latest`, `/alerts?status=ativo`, `/mercado`, `/mercado/resumo` |
 | A cada 30 s | `GET /readings/latest`, `/alerts?status=ativo` |
 | Visão geral | `GET /dashboard/resumo?propriedade_id=&data_inicio=` (3 consultas: total, hoje, última hora) |
@@ -25,6 +28,14 @@ O front fala com o backend NestJS por `src/api/client.js`. O contrato do backend
 | Cadastros | `POST /lotes`, `PATCH /lotes/:id` (nome e previsão de colheita), `POST /culturas`, `POST /devices`, `POST /mercado` |
 | Reconhecer alerta | `PATCH /alerts/:id/view` (não resolve o alerta) |
 | Predições de IA | `GET /predicoes/talhoes`, `/janelas`, `/fatores`, `/modelo`, `/risco`, `/vigor/:talhaoCodigo` |
+
+## Acesso visitante
+
+- O token do visitante fica só em memória: recarregar a página volta para o login.
+- A interface é somente leitura e mostra Visão geral, Mapa, Monitoramento, Fazendas, Talhões, Colheita, Predições e Mercado (só a previsão publicada).
+- Ficam ocultos: alertas e notificações, Equipamentos, empresas, equipe, cadastros, edição, qualidade da uva e Administração.
+- O app não chama as rotas negadas ao visitante: `/alerts`, `/mercado` e `/mercado/resumo`.
+- Mensagens de erro: 503, serviço desligado; 404, servidor sem a rota; 429, aguardar um minuto. Um 401 encerra a sessão.
 
 ## Como o front adapta os dados
 

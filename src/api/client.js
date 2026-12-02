@@ -32,11 +32,22 @@ export class ApiError extends Error {
 }
 
 let token = null;
+// visitante: o token fica só em memória (some ao recarregar a página) e não é revogado no backend
+let visitorToken = false;
 try { token = localStorage.getItem(CONFIG.tokenKey); } catch (e) { /* storage indisponível */ }
-function setToken(t) {
+function setToken(t, { persist = true } = {}) {
   token = t;
-  try { t ? localStorage.setItem(CONFIG.tokenKey, t) : localStorage.removeItem(CONFIG.tokenKey); } catch (e) { /* ignore */ }
+  visitorToken = !!t && !persist;
+  try { t && persist ? localStorage.setItem(CONFIG.tokenKey, t) : localStorage.removeItem(CONFIG.tokenKey); } catch (e) { /* ignore */ }
 }
+const VISITOR_ERR = { 404: 'O acesso de visitante ainda não está disponível neste servidor.', 503: 'O acesso de visitante está indisponível no momento.', 429: 'Muitas tentativas de acesso de visitante. Aguarde um minuto e tente de novo.' };
+// POST /auth/visitante: sem Authorization e com corpo vazio; escopo e identidade vêm só do backend
+const issueVisitor = () => request('POST', '/auth/visitante', {}, undefined, { anonymous: true }).then(
+  d => {
+    if (!d || !d.accessToken || !d.user || d.user.visitante !== true) throw new ApiError(0, 'Resposta de acesso de visitante inválida.');
+    return d;
+  },
+  e => { throw new ApiError(e.status, VISITOR_ERR[e.status] || e.message, e.body); });
 
 async function request(method, path, body, query, { anonymous = false } = {}) {
   const sent = anonymous ? null : token;
@@ -148,7 +159,7 @@ const toCatalog = (lotes, props) => ({
 
 // ---------- adaptadores API <-> interface ----------
 // /auth/me traz também acessoGlobal, propriedades e permissoesGlobais; o login traz só o básico
-const toUser = u => (u ? { id: u.id ?? u.sub, nome: u.nome, email: u.email, tipo: u.tipo, ...(u.acessoGlobal !== undefined ? { acessoGlobal: !!u.acessoGlobal, propriedades: (u.propriedades || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel, permissoes: p.permissoes || [] })), permissoesGlobais: u.permissoesGlobais || [] } : {}) } : null);
+const toUser = u => (u ? { id: u.id ?? u.sub, nome: u.nome, email: u.email, tipo: u.tipo, ...(u.visitante ? { visitante: true, somenteLeitura: true } : {}), ...(u.acessoGlobal !== undefined ? { acessoGlobal: !!u.acessoGlobal, propriedades: (u.propriedades || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel, permissoes: p.permissoes || [] })), permissoesGlobais: u.permissoesGlobais || [] } : {}) } : null);
 
 const SEV = { CRITICO: 'crit', ALERTA: 'warn' };
 const alertIcon = tipo => (/^TEMPERATURA/.test(tipo) ? 'device_thermostat' : /^UMIDADE/.test(tipo) ? 'humidity_low' : 'warning');
@@ -344,7 +355,21 @@ export const AgroAPI = {
           return { token: d.accessToken, usuario: toUser(d.user) };
         },
         e => { throw e.status === 401 ? new ApiError(401, 'E-mail ou senha incorretos.', e.body) : e; })),
-    logout: () => { const p = CONFIG.mock || !token ? Promise.resolve() : request('POST', '/auth/logout').catch(() => {}); setToken(null); return p; },
+    // visitante: sai só descartando o token local (o logout no backend revogaria a sessão de todos os visitantes)
+    logout: () => { const p = CONFIG.mock || !token || visitorToken ? Promise.resolve() : request('POST', '/auth/logout').catch(() => {}); setToken(null); return p; },
+    visitor: () => (CONFIG.mock
+      ? Promise.reject(new ApiError(0, 'O acesso de visitante só existe com a API real.'))
+      : issueVisitor().then(d => { setToken(d.accessToken, { persist: false }); return { expiresIn: Number(d.expiresIn) || 900, usuario: toUser(d.user) }; })),
+    // renova emitindo outro token; descartado se a sessão de visitante já terminou nesse meio-tempo
+    renewVisitor: () => {
+      const before = token;
+      return issueVisitor().then(d => {
+        if (!visitorToken || token !== before) return null;
+        setToken(d.accessToken, { persist: false });
+        return { expiresIn: Number(d.expiresIn) || 900 };
+      });
+    },
+    get isVisitor() { return visitorToken; },
     me: () => (CONFIG.mock ? mock(null) : request('GET', '/auth/me').then(d => toUser(d && d.user ? d.user : d))),
     // descarta o token local sem chamar o backend (ex.: perfil não pôde ser carregado)
     discard: () => setToken(null),
