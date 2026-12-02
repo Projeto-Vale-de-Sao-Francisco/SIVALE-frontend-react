@@ -1,25 +1,40 @@
 import { useApp } from '../state/store.jsx';
-import { Icon, Badge, DataTable, LineChart, Seg, Toggle } from '../components/ui/index.jsx';
+import { Icon, Badge, DataTable, LineChart, Seg, Toggle, Unavailable, Loader } from '../components/ui/index.jsx';
 import { f1, st, stK, ini } from '../lib/format.js';
 import { ACC, NAV, AUDIT } from '../data/mock.js';
+import { accessFor } from '../state/session.js';
 
 const SUBS = { pessoas: 'Pessoas, perfis e escopo de acesso', perfis: 'Responsabilidades e limites dos perfis', audit: 'Histórico das operações realizadas no ambiente', params: 'Parâmetros do ambiente', app: 'Disponibilidade, erros e tempo de resposta da aplicação' };
 
 export default function Admin() {
-  const { S, set, api } = useApp();
+  const { S, M, set, api, A } = useApp();
   const tab = S.admTab;
+  const real = !api.isMock;
   const cnt = r => S.usuarios.filter(u => u.perfil === r).length;
-  const perfis = [
+  // o backend tem dois tipos de usuário; a demonstração ilustra quatro perfis
+  // API: cada perfil usa as permissões de um vínculo típico do contrato do backend
+  const CTX = ['lotes:consultar', 'devices:consultar', 'readings:consultar', 'alerts:consultar', 'alerts:visualizar', 'dashboard:consultar', 'predicoes:consultar'];
+  const typical = { PROPRIETARIO: [...CTX, 'lotes:editar', 'devices:editar', 'alerts:resolver'], PRODUTOR: [...CTX, 'lotes:editar'], AGRONOMO: [...CTX, 'alerts:resolver'] };
+  const sample = tipo => (tipo === 'ADMIN' ? { tipo, acessoGlobal: true } : { tipo, acessoGlobal: false, permissoesGlobais: ['culturas:consultar', 'mercado:consultar', 'predicoes:consultar'], propriedades: tipo === 'COMUM' ? [] : [{ id: 1, papel: tipo, permissoes: typical[tipo] }] });
+  const roles = real ? [['ADMIN', 'Administrador'], ['PROPRIETARIO', 'Proprietário'], ['PRODUTOR', 'Produtor'], ['AGRONOMO', 'Agrônomo']] : [['admin', 'Administrador'], ['prod', 'Produtor'], ['anal', 'Analista'], ['oper', 'Operador']];
+  const accOf = ro => (real ? accessFor(sample(ro), 1).acc : ACC[ro]);
+  const perfis = real ? [
+    { nome: 'Administrador', tipo: 'ADMIN', pode: ['Acesso a todas as propriedades', 'Gerenciar usuários, culturas e dados de mercado', 'Resolver alertas e cadastrar sensores em qualquer propriedade'], nao: [] },
+    { nome: 'Proprietário', tipo: 'PROPRIETARIO', pode: ['Editar talhões e cadastrar sensores nas propriedades vinculadas', 'Marcar e resolver alertas', 'Gerenciar a equipe (produtores e agrônomos)'], nao: ['Alterar culturas, mercado ou contas globais'] },
+    { nome: 'Produtor', tipo: 'PRODUTOR', pode: ['Consultar os dados das propriedades vinculadas', 'Editar talhões', 'Marcar alertas como vistos'], nao: ['Cadastrar sensores', 'Resolver alertas'] },
+    { nome: 'Agrônomo', tipo: 'AGRONOMO', pode: ['Consultar os dados das propriedades vinculadas', 'Marcar e resolver alertas'], nao: ['Editar talhões ou sensores'] },
+    { nome: 'Aguardando classificação', tipo: 'COMUM', pode: ['Entrar e sair da conta'], nao: ['Acessar qualquer tela até um administrador definir o perfil'] }
+  ] : [
     { nome: 'Administrador', pode: ['Gerenciar usuários, perfis e escopos de acesso', 'Cadastrar propriedades, talhões, culturas e sensores', 'Alterar parâmetros e acompanhar a aplicação'], nao: ['Excluir registros de auditoria'] },
-    { nome: 'Produtor', pode: ['Gerenciar as próprias propriedades, talhões e culturas', 'Acompanhar leituras, alertas, colheita e logística', 'Consultar predições e mercado'], nao: ['Ver propriedades fora do seu escopo', 'Gerenciar usuários e parâmetros'] },
+    { nome: 'Produtor', pode: ['Gerenciar as próprias propriedades, talhões e culturas', 'Acompanhar leituras, alertas e colheita', 'Consultar predições e mercado'], nao: ['Ver propriedades fora do seu escopo', 'Gerenciar usuários e parâmetros'] },
     { nome: 'Analista', pode: ['Consultar dashboards, histórico e predições', 'Cadastrar e atualizar dados de mercado'], nao: ['Alterar cadastros de campo', 'Reconhecer alertas'] },
-    { nome: 'Operador', pode: ['Acompanhar leituras dos talhões atribuídos', 'Cadastrar sensores e demarcar talhões', 'Reconhecer alertas e atualizar a logística'], nao: ['Ver predições de IA e mercado', 'Gerenciar usuários'] }
+    { nome: 'Operador', pode: ['Acompanhar leituras dos talhões atribuídos', 'Cadastrar sensores e demarcar talhões', 'Reconhecer alertas e acompanhar a colheita'], nao: ['Ver predições de IA e mercado', 'Gerenciar usuários'] }
   ];
-  const audit = S.apiAudit || AUDIT;
+  const audit = real ? [] : AUDIT;
   const tg = k => ({ toggle: true, on: S.toggles[k], flip: () => set(s => ({ toggles: { ...s.toggles, [k]: !s.toggles[k] } })) });
-  const params = [
+  const allParams = [
     { label: 'Endereço da API', desc: 'Defina VITE_API_URL no arquivo .env', val: api.config.baseUrl },
-    { label: 'Origem dos dados', desc: 'Defina VITE_USE_MOCK=false no .env para usar a API real', val: api.isMock ? 'Demonstração' : 'API' },
+    { label: 'Origem dos dados', desc: 'VITE_USE_MOCK=true liga a demonstração; sem ela o app usa a API', val: api.isMock ? 'Demonstração' : 'API' },
     { label: 'Intervalo de leitura', desc: 'Frequência de envio dos sensores ao gateway', val: '5 min' },
     { label: 'Umidade do solo mínima', desc: 'Abaixo deste valor um alerta crítico é gerado', val: '35 kPa' },
     { label: 'Temperatura máxima', desc: 'Limite para alerta de estresse térmico', val: '31 °C' },
@@ -30,6 +45,8 @@ export default function Admin() {
     { label: 'Alertar sensor offline', desc: 'Gerar alerta após 30 min sem comunicação', ...tg('offline') },
     { label: 'Notificações por SMS', desc: 'Enviar alertas críticos por mensagem de texto', ...tg('sms') }
   ];
+  // na API só aparece o que é de fato configurado
+  const params = real ? allParams.slice(0, 2).map((p, i) => (i ? { ...p, desc: 'Definida por VITE_USE_MOCK na publicação' } : p)) : allParams;
   const app = S.apiApp;
   const appKpis = app
     ? [{ label: 'Disponibilidade · 30 dias', val: f1(app.disponibilidade, 2) + '%', sub: 'Meta 99,5%', c: '#2B7A3D' }, { label: 'Taxa de erros', val: f1(app.taxa_erros, 2) + '%', sub: (app.falhas_ultima_hora ?? 0) + ' falhas na última hora', c: '#B9561A' }, { label: 'Tempo de resposta p95', val: app.p95_ms + ' ms', sub: 'Média ' + app.media_ms + ' ms', c: '#1A1E19' }, { label: 'Requisições por minuto', val: Number(app.rpm).toLocaleString('pt-BR'), sub: 'Dados da API', c: '#1A1E19' }]
@@ -46,7 +63,28 @@ export default function Admin() {
         <span className="sub" style={{ fontSize: 13 }}>{SUBS[tab]}</span>
       </div>
 
-      {tab === 'pessoas' && (
+      {real && tab === 'pessoas' && M.acc.adm === 2 && <Loader load={A.loadUsers} when={tab} />}
+      {real && tab === 'pessoas' && !S.apiUsers && <Unavailable>Lista de usuários indisponível no momento.</Unavailable>}
+      {real && tab === 'pessoas' && S.apiUsers && (
+        <>
+          {S.apiUsers.truncated && <div className="notice warn"><Icon n="info" />Há mais usuários do que o painel carrega: a lista está incompleta.</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn btn-orange" onClick={() => set({ modal: 'usuario', mf: {}, modalErr: '' })}><Icon n="person_add" />Novo usuário</button></div>
+          <div className="card clip">
+            <DataTable minW={780} rows={S.apiUsers.rows} rowKey={r => r.id} empty="Nenhum usuário cadastrado."
+              cols={[
+                { k: 'nome', label: 'Pessoa', w: 'minmax(220px,1.5fr)', main: true, render: p => <span className="person"><span className="av">{ini(p.nome)}</span><span className="nm"><b>{p.nome}</b><small>{p.email}</small></span></span> },
+                { k: 'perfil', label: 'Perfil', w: '180px' },
+                { k: 'escopo', label: 'Vínculo', w: 'minmax(180px,1.2fr)', render: p => <span className="c-muted">{p.escopo}</span> },
+                { k: 'desde', label: 'Cadastrado em', w: '120px', render: p => <span className="c-muted">{p.desde}</span> },
+                { k: 'status', label: 'Status', w: '110px', render: p => { const c = st(stK(p.status)); return <Badge bg={c[0]} fg={c[1]}>{p.status}</Badge>; } }
+              ]} />
+          </div>
+        </>
+      )}
+      {real && tab === 'audit' && <Unavailable>Auditoria indisponível: o backend não oferece este serviço.</Unavailable>}
+      {real && tab === 'app' && <Unavailable>Monitoramento da aplicação indisponível: o backend não oferece este serviço.</Unavailable>}
+
+      {!real && tab === 'pessoas' && (
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn btn-orange" onClick={() => set({ modal: 'usuario', mf: {}, modalErr: '' })}><Icon n="person_add" />Novo usuário</button></div>
           <div className="card clip">
@@ -67,24 +105,24 @@ export default function Admin() {
           <div className="grid-cards" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,280px),1fr))' }}>
             {perfis.map(p => (
               <div key={p.nome} className="card pad" style={{ gap: 12 }}>
-                <div className="between"><b style={{ fontSize: 15, fontWeight: 600 }}>{p.nome}</b><span style={{ fontSize: 12, color: 'var(--muted2)' }}>{cnt(p.nome)} pessoa(s)</span></div>
+                <div className="between"><b style={{ fontSize: 15, fontWeight: 600 }}>{p.nome}</b><span style={{ fontSize: 12, color: 'var(--muted2)' }}>{real ? (S.apiUsers ? S.apiUsers.rows.filter(u => u.tipo === p.tipo).length + ' pessoa(s)' : '') : cnt(p.nome) + ' pessoa(s)'}</span></div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={{ fontSize: 11.5, color: 'var(--muted2)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Responsabilidades</span>{p.pode.map(x => <span key={x} className="row" style={{ alignItems: 'flex-start', fontSize: 13, lineHeight: 1.4 }}><Icon n="check" size={17} style={{ color: 'var(--green)' }} />{x}</span>)}</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10, borderTop: '1px solid var(--line2)' }}><span style={{ fontSize: 11.5, color: 'var(--muted2)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Limites</span>{p.nao.map(x => <span key={x} className="row" style={{ alignItems: 'flex-start', fontSize: 13, lineHeight: 1.4, color: 'var(--ink2)' }}><Icon n="block" size={17} style={{ color: '#D8452E' }} />{x}</span>)}</div>
+                <div style={{ display: p.nao.length ? 'flex' : 'none', flexDirection: 'column', gap: 6, paddingTop: 10, borderTop: '1px solid var(--line2)' }}><span style={{ fontSize: 11.5, color: 'var(--muted2)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Limites</span>{p.nao.map(x => <span key={x} className="row" style={{ alignItems: 'flex-start', fontSize: 13, lineHeight: 1.4, color: 'var(--ink2)' }}><Icon n="block" size={17} style={{ color: '#D8452E' }} />{x}</span>)}</div>
               </div>
             ))}
           </div>
           <div className="card clip">
-            <div className="card-h pad"><div className="tblock"><h3 className="ttl">Matriz de acesso por módulo</h3><span className="sub">Entre com outro perfil na tela de login para ver o menu filtrado.</span></div></div>
+            <div className="card-h pad"><div className="tblock"><h3 className="ttl">Matriz de acesso por módulo</h3><span className="sub">{real ? 'O que a interface libera para um vínculo típico de cada papel. Vale o papel na propriedade selecionada; a permissão de verdade é validada pelo backend.' : 'Entre com outro perfil na tela de login para ver o menu filtrado.'}</span></div></div>
             <DataTable minW={640} rows={NAV} rowKey={r => r[0]}
               cols={[
                 { k: 'mod', label: 'Módulo', w: 'minmax(180px,1.4fr)', main: true, render: r => <b style={{ fontWeight: 500 }}>{r[1]}</b> },
-                ...['admin', 'prod', 'anal', 'oper'].map((ro, i) => ({ k: ro, label: ['Administrador', 'Produtor', 'Analista', 'Operador'][i], render: r => { const c = cell(ACC[ro][r[0]]); return <Badge bg={c[1]} fg={c[2]}>{c[0]}</Badge>; } }))
+                ...roles.map(([ro, label]) => ({ k: ro, label, render: r => { const c = cell(accOf(ro)[r[0]]); return <Badge bg={c[1]} fg={c[2]}>{c[0]}</Badge>; } }))
               ]} />
           </div>
         </>
       )}
 
-      {tab === 'audit' && (
+      {!real && tab === 'audit' && (
         <div className="card" style={{ padding: '8px 20px' }}>
           {audit.map((a, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'auto 32px 1fr auto', gap: 12, alignItems: 'center', padding: '12px 0', borderBottom: i < audit.length - 1 ? '1px solid var(--line2)' : 'none' }} className="audit-row">
@@ -108,7 +146,7 @@ export default function Admin() {
         </div>
       )}
 
-      {tab === 'app' && (
+      {!real && tab === 'app' && (
         <>
           <div className="grid-kpi">{appKpis.map(k => <div key={k.label} className="kpi" style={{ gap: 8 }}><span className="sub">{k.label}</span><span className="tnum" style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em' }}>{k.val}</span><span style={{ fontSize: 12, color: k.c }}>{k.sub}</span></div>)}</div>
           <div className="grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,400px),1fr))' }}>

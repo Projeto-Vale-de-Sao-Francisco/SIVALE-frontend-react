@@ -2,6 +2,12 @@
 
 export const f1 = (n, d = 1) => (n == null || !isFinite(n) ? '—' : Number(n).toFixed(d).replace('.', ','));
 
+// estatísticas que ignoram leituras ausentes (null não é zero)
+const nums = a => a.filter(v => v != null && isFinite(v));
+export const avgOf = a => { const v = nums(a); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+export const maxOf = a => { const v = nums(a); return v.length ? Math.max(...v) : null; };
+export const minOf = a => { const v = nums(a); return v.length ? Math.min(...v) : null; };
+
 export const ini = n =>
   String(n || '?')
     .split(' ')

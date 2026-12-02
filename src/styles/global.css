@@ -255,6 +255,11 @@ button.pill .txt { overflow: hidden; text-overflow: ellipsis; }
 }
 .field input:focus, .field select:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(26,30,25,.06); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mini-select { padding: 6px 10px; border: 1px solid var(--input); border-radius: 9px; font-size: 13px; color: var(--ink); background: #fff; outline: none; }
+.mini-select:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(26,30,25,.06); }
+.state-screen { min-height: 70vh; display: grid; place-items: center; padding: 24px; }
+.state-screen .card { max-width: 460px; width: 100%; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.state-screen .ic { width: 52px; height: 52px; border-radius: 14px; background: var(--soft3); color: var(--ink2); display: grid; place-items: center; font-size: 26px; }
 .form-grid .full { grid-column: 1 / -1; }
 
 /* ===================== Overlays ===================== */

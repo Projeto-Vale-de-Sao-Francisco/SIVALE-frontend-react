@@ -23,7 +23,7 @@ export default function App() {
 
   // perfil sem acesso à tela atual volta para a visão geral
   useEffect(() => {
-    if (S.logged && !M.acc[S.screen]) set({ screen: 'overview' });
+    if (S.logged && !M.acc[S.screen] && M.nav[0] && M.nav[0][0] !== S.screen) set({ screen: M.nav[0][0] });
   }, [S.logged, S.screen, M.acc, set]);
 
   // rola para o topo ao trocar de tela
@@ -38,7 +38,7 @@ export default function App() {
     <div className="app">
       <Sidebar />
       <main className="main">
-        {!isMap && <Header />}
+        {!isMap && M.access.state !== 'pendente' && <Header />}
         <div className={'content' + (isMap ? ' flush' : '')}>
           {S.apiError && (
             <div className="notice err" style={isMap ? { margin: 12 } : undefined}>
@@ -46,7 +46,16 @@ export default function App() {
               <button className="btn-link" style={{ color: '#B3321F' }} onClick={() => set({ apiError: '' })}>Fechar</button>
             </div>
           )}
-          <Screen />
+          {M.access.state === 'legado' && <div className="notice warn"><Icon n="info" />O backend publicado usa uma versão antiga do controle de acesso. As permissões por propriedade ainda não se aplicam.</div>}
+          {M.access.state === 'sem-vinculo' && <div className="notice warn"><Icon n="info" />Sua conta não está vinculada a nenhuma propriedade. Peça a um administrador ou ao proprietário que inclua você na equipe.</div>}
+          {M.access.state === 'pendente'
+            ? <div className="state-screen"><div className="card">
+                <Icon n="hourglass_top" className="ic" />
+                <b style={{ fontSize: 17, fontWeight: 600 }}>Aguardando classificação</b>
+                <span style={{ fontSize: 13.5, color: 'var(--ink2)', lineHeight: 1.5 }}>Sua conta está aguardando classificação por um administrador. Assim que o perfil for definido, entre novamente.</span>
+                <button className="btn btn-dark" onClick={() => set({ logoutAsk: true })}><Icon n="logout" size={17} />Sair da conta</button>
+              </div></div>
+            : M.acc[S.screen] ? <Screen /> : <div className="card"><div className="empty">Você não tem acesso a esta tela na propriedade selecionada.</div></div>}
         </div>
       </main>
       <MobileNav />

@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, TileLayer, Polygon, Polyline, Marker, Tooltip, Rectangle, useMap, useMapEvents, ScaleControl } from 'react-leaflet';
-import { centroid, boundsOf, areaHa } from '../../lib/geo.js';
+import { centroid, boundsOf, talArea } from '../../lib/geo.js';
 import { f1, cultColor, PRIO_COLOR, PRIO_LABEL } from '../../lib/format.js';
+import { soloUnit } from '../../api/client.js';
 
 export const LAYERS = {
   sat: {
@@ -21,6 +22,7 @@ export const LAYERS = {
 /** Cor do talhão por modo de visualização (mesma regra do protótipo). */
 export function tColor(t, mode, l, sel) {
   if (mode === 'telemetria') return sel ? { fill: '#5FBF3E', stroke: '#fff', op: 0.62 } : { fill: '#F07A2A', stroke: '#F58A3A', op: 0.42 };
+  if ((mode === 'umidade' && l.hum == null) || (mode === 'temperatura' && l.temp == null)) return { fill: '#9AA096', stroke: '#C9CDC2', op: 0.36 };
   if (mode === 'umidade') { const h = 45 + Math.max(0, Math.min(1, (l.hum - 35) / 40)) * 165; return { fill: `hsl(${h} 70% 52%)`, stroke: `hsl(${h} 80% 70%)`, op: 0.5 }; }
   if (mode === 'temperatura') { const h = 130 - Math.max(0, Math.min(1, (l.temp - 24) / 9)) * 125; return { fill: `hsl(${h} 75% 50%)`, stroke: `hsl(${h} 85% 68%)`, op: 0.5 }; }
   if (mode === 'prioridade') { const c = PRIO_COLOR[t.prio] || '#3FA34D'; return { fill: c, stroke: c, op: 0.45 }; }
@@ -31,7 +33,7 @@ export function tColor(t, mode, l, sel) {
 const subOf = (t, mode, l) =>
   mode === 'umidade' ? 'Umidade ' + f1(l.hum, 0) + '%'
     : mode === 'temperatura' ? 'Temperatura ' + f1(l.temp) + ' °C'
-      : mode === 'prioridade' ? 'Prioridade ' + (PRIO_LABEL[t.prio] || '').toLowerCase()
+      : mode === 'prioridade' ? 'Prioridade ' + (PRIO_LABEL[t.prio] || 'não definida').toLowerCase()
         : mode === 'cultura' ? t.cultura
           : 'Monitoramento ativo';
 
@@ -54,7 +56,7 @@ function Framer({ T, farm, focus, padding }) {
   const fit = () => {
     const b = boundsOf(T.map(t => t.pts));
     if (b) map.fitBounds(b, { padding: [padding, padding], maxZoom: 17 });
-    else if (farm && isFinite(farm.lat) && isFinite(farm.lng)) map.setView([farm.lat, farm.lng], 15);
+    else if (farm && Number.isFinite(farm.lat) && Number.isFinite(farm.lng)) map.setView([farm.lat, farm.lng], 15);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fit(); }, [farmId]);
@@ -62,7 +64,8 @@ function Framer({ T, farm, focus, padding }) {
     if (!focus) return;
     if (focus.tal) {
       const t = T.find(x => x.id === focus.tal);
-      if (t) map.flyToBounds(boundsOf([t.pts]), { padding: [80, 80], maxZoom: 17, duration: 0.7 });
+      const b = t && boundsOf([t.pts]);
+      if (b) map.flyToBounds(b, { padding: [80, 80], maxZoom: 17, duration: 0.7 });
     } else if (focus.reset || focus.farm) fit();
   }, [focus && focus.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // recalcula o tamanho quando o contêiner muda (layout responsivo, tela cheia)
@@ -84,13 +87,14 @@ function ZoomClass({ T }) {
       const z = map.getZoom();
       // largura média dos talhões em pixels decide o nível de detalhe dos rótulos
       let w = 0;
-      T.forEach(t => {
+      const drawn = T.filter(t => t.pts.length);
+      drawn.forEach(t => {
         const lngs = t.pts.map(p => p[1]);
         const a = map.latLngToContainerPoint([t.pts[0][0], Math.min(...lngs)]);
         const b = map.latLngToContainerPoint([t.pts[0][0], Math.max(...lngs)]);
         w += Math.abs(b.x - a.x);
       });
-      w = T.length ? w / T.length : 999;
+      w = drawn.length ? w / drawn.length : 999;
       el.classList.toggle('lbl-sm', w < 150);
       el.classList.toggle('lbl-xs', w < 90);
       el.classList.toggle('lbl-none', w < 45 || z < 12);
@@ -130,7 +134,7 @@ export default function FarmMap({
   const center = useMemo(() => {
     const b = boundsOf(T.map(t => t.pts));
     if (b) return [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
-    return farm && isFinite(farm.lat) ? [farm.lat, farm.lng] : [-9.39, -40.5];
+    return farm && Number.isFinite(farm.lat) && Number.isFinite(farm.lng) ? [farm.lat, farm.lng] : [-9.39, -40.5];
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const isDrawing = !!(drawing && drawing.pts);
   const canAdd = isDrawing && !drawing.closed;
@@ -147,6 +151,7 @@ export default function FarmMap({
         <DrawClicks active={canAdd} onAdd={drawing ? drawing.onAdd : () => {}} />
 
         {T.map((t, i) => {
+          if (t.pts.length < 3) return null; // sem contorno cadastrado
           const l = (lives && lives[i]) || t;
           const isSel = sel === t.id;
           const col = tColor(t, mode, l, isSel);
@@ -164,11 +169,11 @@ export default function FarmMap({
                 <Tooltip sticky className="lf-card" direction="top" offset={[0, -12]} opacity={1}>
                   <div className="in">
                     <b>{t.id} · {t.nome}</b>
-                    <small>{t.cultura}{t.variedade ? ' ' + t.variedade : ''} · {f1(areaHa(t.pts))} ha</small>
+                    <small>{t.cultura}{t.variedade ? ' ' + t.variedade : ''} · {f1(talArea(t))} ha</small>
                     <div><span>Temperatura</span><span>{f1(l.temp)} °C</span></div>
                     <div><span>Umidade</span><span>{f1(l.hum, 0)}%</span></div>
-                    <div><span>Umidade do solo</span><span>{f1(l.solo, 0)} kPa</span></div>
-                    <div><span>Prioridade</span><span>{PRIO_LABEL[t.prio]}</span></div>
+                    <div><span>Umidade do solo</span><span>{f1(l.solo, 0)} {soloUnit()}</span></div>
+                    <div><span>Prioridade</span><span>{PRIO_LABEL[t.prio] || '—'}</span></div>
                   </div>
                 </Tooltip>
               )}
@@ -178,12 +183,12 @@ export default function FarmMap({
           );
         })}
 
-        {sensors && !isDrawing && sensors.map(sn => (
+        {sensors && !isDrawing && sensors.filter(sn => Number.isFinite(sn.lat) && Number.isFinite(sn.lng)).map(sn => (
           <Marker key={sn.id} position={[sn.lat, sn.lng]} icon={sensorIcon(sn.off)}>
             <Tooltip className="lf-card" direction="top" offset={[0, -10]} opacity={1}>
               <div className="in">
                 <b>{sn.id}</b>
-                <small>{sn.tipo} · {sn.talId}</small>
+                <small>{sn.tipo} · {sn.tal ? sn.tal.id : sn.talId}</small>
                 <div><span>Status</span><span>{sn.off ? 'Offline' : 'Online'}</span></div>
                 <div><span>Bateria</span><span>{sn.bat}%</span></div>
                 <div><span>Sinal</span><span>{sn.off ? '—' : sn.sinal + ' dBm'}</span></div>

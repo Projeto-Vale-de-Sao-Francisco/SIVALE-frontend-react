@@ -1,6 +1,7 @@
 import { useApp } from '../state/store.jsx';
 import { Icon } from '../components/ui/index.jsx';
 import { ROLES } from '../data/mock.js';
+import { loginEmailValue } from '../state/session.js';
 
 export default function Login() {
   const { S, set, A, api } = useApp();
@@ -31,17 +32,19 @@ export default function Login() {
             </div>
           )}
           <label className="field">E-mail
-            <input type="email" autoComplete="username" value={S.loginEmail ?? role.email} onChange={e => set({ loginEmail: e.target.value, loginErr: '' })} />
+            <input type="email" autoComplete="username" value={loginEmailValue(S.loginEmail, role.email, api.isMock)} onChange={e => set({ loginEmail: e.target.value, loginErr: '' })} />
           </label>
           <label className="field">Senha
             <input type="password" autoComplete="current-password" value={S.loginPwd} onChange={e => set({ loginPwd: e.target.value, loginErr: '' })} placeholder={api.isMock ? 'Qualquer senha no modo demonstração' : ''} />
           </label>
           {S.loginErr && <span className="row" style={{ fontSize: 12.5, color: '#B3321F', gap: 6 }}><Icon n="error" size={17} />{S.loginErr}</span>}
-          <button type="submit" className="btn btn-green btn-lg" disabled={S.loggingIn}>{S.loggingIn ? 'Entrando…' : 'Entrar'}</button>
-          <div className="between wrap" style={{ fontSize: 12.5 }}>
-            <span style={{ color: 'var(--muted)' }}>Sessão encerra após 30 min sem uso</span>
-            <a href="#" onClick={e => e.preventDefault()}>Esqueci minha senha</a>
-          </div>
+          <button type="submit" className="btn btn-green btn-lg" disabled={S.loggingIn || S.restoring}>{S.restoring ? 'Verificando sessão…' : S.loggingIn ? 'Entrando…' : 'Entrar'}</button>
+          {api.isMock && (
+            <div className="between wrap" style={{ fontSize: 12.5 }}>
+              <span style={{ color: 'var(--muted)' }}>Sessão encerra após 30 min sem uso</span>
+              <a href="#" onClick={e => e.preventDefault()}>Esqueci minha senha</a>
+            </div>
+          )}
         </form>
       </div>
     </div>

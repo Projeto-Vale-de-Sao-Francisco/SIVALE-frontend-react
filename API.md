@@ -1,133 +1,67 @@
 # Integração com a API — Campo Vivo
 
-O front-end já faz todas as chamadas por `api/client.js`. Para ligar na sua API:
+O front fala com o backend NestJS por `src/api/client.js`. O contrato do backend, lido do código dele (commit `50d6f6e`), está em [`CONTRATO-BACKEND.md`](CONTRATO-BACKEND.md). Este arquivo descreve **o que o front usa**. Não foi validado contra o backend publicado.
 
-1. Abra o painel de ajustes do protótipo, desative **useMockApi** e informe **apiBaseUrl** (ou edite `CONFIG` em `api/client.js`).
-2. Se os nomes dos campos da sua API forem diferentes, ajuste só os adaptadores em `MAP` (`toUI` = API → tela, `toAPI` = tela → API).
-3. Enquanto `mock: true`, nenhuma requisição é feita e a tela usa os dados de demonstração.
+## Regras gerais
 
-## Convenções
+- `VITE_API_URL` é a URL completa do backend, sem `/api`.
+- Autenticação: `Authorization: Bearer <accessToken>`. Um 401 com o token atual encerra a sessão; no login, 401 significa e-mail ou senha incorretos.
+- Erros: `message` (texto ou lista) é mostrado ao usuário.
+- Respostas paginadas (`{ data, meta }`) são lidas até 20 páginas de 100 itens; acima disso a tela avisa que a lista está incompleta.
 
-- JSON em `snake_case`. Listas podem vir como `[...]` ou `{ "data": [...] }`.
-- Datas em ISO 8601 (`2026-11-19T14:32:05Z`; datas simples `2026-12-05`).
-- Autenticação: `Authorization: Bearer <token>`. Resposta `401` desloga o usuário automaticamente.
-- Erros: corpo `{ "message": "texto para o usuário" }` — o texto aparece no formulário ou na faixa vermelha do topo.
-- Geometria: talhões em GeoJSON `Polygon` (lon, lat). O cliente projeta para o mapa e faz o caminho inverso ao salvar.
+## Chamadas
 
-## Fluxo de carregamento
-
-| Momento | Chamadas |
+| Momento | Chamada |
 |---|---|
-| Login | `POST /auth/login` |
-| Após login | propriedades, produtores, culturas, mercado, logística, rotas, usuários, auditoria, aplicação, série de mercado |
-| Ao trocar de propriedade | talhões → sensores → histórico; janelas; resumo; alertas |
-| A cada `pollMs` (5 s) | `GET /leituras/ultimas` |
-| Filtros do Monitoramento | `GET /leituras` |
-| Filtros do Mercado | `GET /mercado/serie` |
-| Tela Alertas → propriedade | `GET /alertas` |
+| Entrar | `POST /auth/login` → `{ accessToken, user: { id, nome, email, tipo } }` |
+| Recarregar com token | `GET /auth/me` |
+| Sair | `POST /auth/logout` |
+| Após entrar | `GET /lotes`, `/culturas`, `/devices`, `/readings/latest`, `/alerts?status=ativo`, `/mercado`, `/mercado/resumo` |
+| A cada 30 s | `GET /readings/latest`, `/alerts?status=ativo` |
+| Visão geral | `GET /dashboard/resumo?propriedade_id=&data_inicio=` (3 consultas: total, hoje, última hora) |
+| Monitoramento | `GET /readings?talhaoId=&codigoDispositivo=&dataInicio=&dataFim=&limit=1000` |
+| Exportar leituras | mesma rota, dividindo o período enquanto a resposta vier com 1000 itens |
+| Administração → Pessoas (`ADMIN`) | `GET /users`, `POST /users/admin` |
+| Cadastros | `POST /lotes`, `PATCH /lotes/:id` (nome e previsão de colheita), `POST /culturas`, `POST /devices`, `POST /mercado` |
+| Reconhecer alerta | `PATCH /alerts/:id/view` (não resolve o alerta) |
+| Predições de IA | `GET /predicoes/talhoes`, `/janelas`, `/fatores`, `/modelo`, `/risco`, `/vigor/:talhaoCodigo` |
 
-## Endpoints
+## Como o front adapta os dados
 
-### Autenticação
-`POST /auth/login` — `{ "email", "senha" }` →
-```json
-{ "token": "eyJ...", "usuario": { "id": 1, "nome": "Marcos Ribeiro", "email": "marcos@santahelena.agr.br", "perfil": "Administrador" } }
-```
-`perfil` ∈ `Administrador | Produtor | Analista | Operador` e define o menu exibido.
-`POST /auth/logout` · `GET /auth/me`
+- **Talhão:** o rótulo é `L-<id>`; o ID numérico é usado nas chamadas. Cultura ativa é a relação com `status: "ativo"`. Polígono em `[latitude, longitude]`; sem polígono válido, o talhão não é desenhado.
+- **Propriedades:** derivadas de `/lotes`. Propriedade sem lote não aparece.
+- **Leituras:** a última leitura do talhão usa o valor mais recente de cada medida. `umidade_solo` é percentual. Não há pH.
+- **Situação:** compara temperatura e umidade do ar com a faixa da cultura. O solo não entra.
+- **Sensor ativo:** é o status cadastrado, não indica comunicação.
+- **Mercado:** cada série é um único destino, moeda e unidade.
 
-### Usuários — `GET | POST /usuarios`
-```json
-{ "id": 1, "nome": "", "cpf": "", "email": "", "telefone": "", "senha": "(só no POST)", "tipo_usuario": "Operador", "vinculo": "Fazenda Santa Helena", "status": "Ativo", "ultimo_acesso": "2026-11-19T14:00:00Z" }
-```
+## Predições: o que o backend precisa entregar
 
-### Produtores / empresas — `GET | POST /produtores`
-```json
-{ "id": 1, "razao_social": "", "cpf_cnpj": "", "telefone": "", "email": "", "cidade": "", "estado": "PE", "responsavel": "" }
-```
+Segue `docs/CONTRATO_PREDICOES.md` do repositório `data-platform` (commit `48e5c42`). Dois pontos o contrato não resolve:
 
-### Propriedades — `GET | POST /propriedades`
-```json
-{ "id": 1, "nome": "", "produtor_nome": "", "municipio": "", "estado": "PE", "latitude": -9.39, "longitude": -40.50, "area_total": 1240, "status": "Ativa",
-  "qtd_talhoes": 6, "qtd_sensores": 12, "culturas": ["Manga", "Uva"], "indice_saude": 76 }
-```
-Os quatro últimos campos são calculados pela API e só aparecem no GET.
+1. **Vínculo com o talhão (obrigatório).** O contrato usa `talhao_codigo` (`T-01`), mas o lote do backend não tem código. O front só liga uma predição quando recebe uma destas informações, e nunca liga por ordem ou nome:
+   - `talhao_id` (o `id` do lote no backend) em `/predicoes/talhoes` ou `/predicoes/janelas`; ou
+   - `codigo` em cada item de `GET /lotes`, igual ao `talhao_codigo`.
+2. **Formato de `/predicoes/risco`.** O front espera `{ "talhoes": [{ "talhao_codigo", "nivel", "motivo" }] }`, com os talhões que não estão em risco `Baixo`, **de todas as fazendas, sem parâmetro obrigatório**. O `fazenda_id` das tabelas segue o cadastro de demonstração e não é enviado pelo front. Outro formato é mostrado como indisponível.
 
-### Culturas — `GET | POST /culturas`
-```json
-{ "id": 1, "nome": "Uva", "variedade": "Vitória", "temperatura_min": 20, "temperatura_max": 30, "umidade_min": 45, "umidade_max": 65, "ciclo_medio_dias": 120, "descricao": "" }
-```
+O front chama as rotas sem `?talhoes=` e filtra localmente. Em `/risco`, a lista precisa estar completa: um talhão vinculado que não aparece nela é mostrado como risco baixo.
 
-### Talhões / lotes — `GET /talhoes?propriedade_id=` · `POST /talhoes` · `PUT /talhoes/:id` · `DELETE /talhoes/:id`
-```json
-{ "id": 10, "codigo": "T-01", "nome": "Talhão Norte", "propriedade_id": 1, "cultura_nome": "Manga", "variedade": "Palmer",
-  "data_plantio": "2026-07-12", "previsao_colheita": "2026-12-05", "situacao": "ativo",
-  "estagio": "maturacao", "prioridade": "baixa", "motivo_prioridade": "", "indice_saude": 86,
-  "poligono": { "type": "Polygon", "coordinates": [[[-40.51, -9.38], [-40.50, -9.38], [-40.50, -9.39], [-40.51, -9.39], [-40.51, -9.38]]] },
-  "ultima_leitura": { "temperatura": 29.1, "umidade": 58, "umidade_solo": 43, "ph": 6.2 } }
-```
-`estagio` ∈ `poda_inducao | floracao | frutificacao | maturacao | colheita` · `prioridade` ∈ `alta | media | baixa`.
+`$queryRaw`: números em texto e datas em ISO completo são aceitos. Colunas `bigint` precisam ser convertidas no backend, porque não são serializadas em JSON. `/modelo` pode vir como objeto ou lista de um item.
 
-### Sensores — `GET /sensores?propriedade_id=` · `POST /sensores`
-```json
-{ "id": 5, "codigo": "SN-101", "tipo": "Estação climática", "propriedade_id": 1, "talhao_codigo": "T-01",
-  "latitude": -9.385, "longitude": -40.505, "data_instalacao": "2026-03-10", "status": "online", "bateria": 82, "sinal_dbm": -71 }
-```
+A tela avisa que o histórico usado pelo modelo é simulado. Se isso mudar, atualize o texto em `src/screens/PredictionsReal.jsx`.
 
-### Leituras
-`GET /leituras/ultimas?propriedade_id=` — uma linha por talhão:
-```json
-[{ "talhao_codigo": "T-01", "temperatura": 29.1, "umidade": 58, "umidade_solo": 43, "ph": 6.2, "registrada_em": "..." }]
-```
-`GET /leituras?propriedade_id=&talhao_codigo=&sensor_codigo=&inicio=&fim=` — ordem cronológica:
-```json
-[{ "sensor_codigo": "SN-101", "talhao_codigo": "T-01", "registrada_em": "...", "temperatura": 29.1, "umidade": 58, "umidade_solo": 43, "ph": 6.2 }]
-```
+## Fora do front
 
-### Dashboard — `GET /dashboard/resumo?propriedade_id=`
-```json
-{ "leituras_total": 18240, "leituras_hoje": 3456, "leituras_ultima_hora": 144 }
-```
+A tela de logística foi removida: o app não chama `/logistica`, mesmo que o backend tenha essa rota.
 
-### Alertas — `GET /alertas?propriedade_id=` · `PATCH /alertas/:id/reconhecer`
-```json
-{ "id": 77, "severidade": "critico", "tipo": "temperatura", "titulo": "Temperatura acima do recomendado para o lote de uvas",
-  "descricao": "", "talhao_codigo": "T-02", "talhao_nome": "Talhão Lagoa", "criado_em": "...", "reconhecido": false }
-```
-`severidade` ∈ `critico | atencao | info` · `tipo` ∈ `temperatura | umidade | umidade_solo | ph | sensor_offline | bateria`.
+## Sem fonte no backend (a tela mostra indisponível ou oculta)
 
-### Mercado
-`GET | POST /mercado`
-```json
-{ "id": 1, "cultura": "Manga", "mercado_destino": "Roterdã (Países Baixos)", "preco_medio": 1.45, "moeda": "EUR/kg", "data_referencia": "2026-11-15", "demanda_estimada": "Alta" }
-```
-`GET /mercado/serie?cultura=&destino=&periodo=30d|90d|12m` → `[{ "data": "...", "preco": 4.8 }]`
+Clima e previsão do tempo, recomendações e oportunidades de mercado, produtores e empresas, cadastro de propriedades, planejamento, gateways, bateria e sinal, auditoria, parâmetros de alerta e monitoramento da aplicação.
 
-### Logística
-`GET | POST /logistica`
-```json
-{ "id": 1, "origem": "", "destino": "", "modal_transporte": "", "tempo_estimado": "14 h", "custo_estimado": "R$ 6.800", "empresa_transportadora": "", "situacao": "Ativa" }
-```
-`GET /rotas`
-```json
-{ "codigo": "RT-0412", "carga": "", "origem": "", "destino": "", "transportadora": "", "placa": "", "prazo": "...", "previsao_texto": "Chega em 6 h", "etapa": "em_transito", "atrasada": false }
-```
-`etapa` ∈ `carregamento | em_transito | inspecao | entregue`.
+## Ainda sem tela
 
-### Predições — `GET /predicoes/janelas?propriedade_id=`
-```json
-[{ "talhao_codigo": "T-01", "colheita_inicio": "2026-12-01", "colheita_fim": "2026-12-12", "exportacao_inicio": "2026-12-10", "exportacao_fim": "2026-12-24", "destino": "Roterdã (UE)", "motivo": "" }]
-```
+Resolver alerta; editar usuários, mercado e culturas; `POST /mercado/atualizar` e `/mercado/cotacao`.
 
-### Auditoria — `GET /auditoria`
-```json
-{ "data_hora": "...", "usuario_nome": "", "operacao": "cadastrou o sensor", "recurso": "SN-112", "ip": "177.38.12.4" }
-```
+## Pendência de limpeza
 
-### Monitoramento da aplicação — `GET /monitoramento/aplicacao`
-```json
-{ "disponibilidade": 99.94, "taxa_erros": 0.31, "falhas_ultima_hora": 12, "p95_ms": 182, "media_ms": 96, "rpm": 1284 }
-```
-
-## Ainda em dados de demonstração
-Mesmo com a API ligada, estes blocos continuam com valores fixos: clima/previsão do tempo, oportunidades de mercado e fatores do modelo (Predições), gateways, planejamento de 7 dias (Alertas), cartões de logística, preço médio e mercados de destino da Visão geral, módulos e ocorrências da aba Aplicação. Cada um pode ganhar um endpoint seguindo o mesmo padrão em `client.js`.
+`client.js` ainda declara chamadas antigas que nenhuma tela usa no modo real (`/propriedades`, `/produtores`, `/auditoria`, `/monitoramento/aplicacao`). `src/data/mock.js` continua no build porque também guarda o menu e a matriz de acesso.

@@ -5,6 +5,15 @@ export const Icon = ({ n, fill, size, style, className = '', ...p }) => (
   <span className={'ms ' + (fill ? 'fill ' : '') + className} style={size ? { fontSize: size, ...style } : style} aria-hidden="true" {...p}>{n}</span>
 );
 
+/** Bloco sem fonte de dados real: diz o que falta em vez de simular valores. */
+export const Unavailable = ({ children }) => <div className="card"><div className="empty">{children}</div></div>;
+
+/** Sem visual: chama load quando "when" muda. */
+export function Loader({ load, when }) {
+  useEffect(() => { load(); }, [when]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
 export const Badge = ({ k, bg, fg, children, style }) => {
   const c = k ? st(k) : [bg, fg];
   return <span className="badge" style={{ background: c[0], color: c[1], ...style }}>{children}</span>;

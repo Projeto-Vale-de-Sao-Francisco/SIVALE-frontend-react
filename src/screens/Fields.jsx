@@ -2,7 +2,7 @@ import { useApp } from '../state/store.jsx';
 import { Icon } from '../components/ui/index.jsx';
 import FarmMap from '../components/map/FarmMap.jsx';
 import { f1, cultColor } from '../lib/format.js';
-import { areaHa, fmtCoord, distM } from '../lib/geo.js';
+import { areaHa, talArea, fmtCoord, distM } from '../lib/geo.js';
 import { centroid } from '../lib/geo.js';
 
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -36,12 +36,12 @@ export default function Fields() {
   const saveTal = () => {
     const id = nextId();
     const obj = { id, farmId: M.farm.id, nome: S.df.nome.trim() || 'Talhão ' + id.split('-')[1], cultura: S.df.cultura, variedade: '', pts: S.draft, hum: 60, temp: 27, solo: 42, ph: 6.0, prio: 'baixa', saude: 80, plantio: brToShort(S.df.plantio), colheita: brToShort(S.df.colheita), est: 0, reason: '' };
-    set({ saving: true });
-    api.talhoes.create(obj, M.farm.id)
+    set({ saving: true, apiError: '' });
+    api.talhoes.create(api.isMock ? obj : { ...obj, culturaId: S.df.culturaId, area: areaHa(S.draft), plantio: S.df.plantio, colheita: S.df.colheita }, M.farm.id)
       .then(saved => {
-        const t = !api.isMock && saved ? { ...saved, farmId: M.farm.id } : obj;
-        set(s => ({ talhoes: [...s.talhoes, t], draft: null, draftClosed: false, df: { nome: '', cultura: s.culturas[0] ? s.culturas[0].nome : 'Manga', plantio: '', colheita: '' }, sel: t.id, saving: false, focus: { tal: t.id, n: Date.now() } }));
-        A.showToast('Talhão ' + t.id + ' salvo · ' + f1(areaHa(t.pts)) + ' ha.');
+        const t = !api.isMock && saved ? saved : obj;
+        set(s => ({ talhoes: [...s.talhoes, t], draft: null, draftClosed: false, df: { nome: '', cultura: s.culturas[0] ? s.culturas[0].nome : 'Manga', culturaId: null, plantio: '', colheita: '' }, sel: t.id, saving: false, focus: { tal: t.id, n: Date.now() } }));
+        A.showToast('Talhão ' + t.id + ' salvo · ' + f1(talArea(t)) + ' ha.');
       })
       .catch(e => { set({ saving: false }); A.apiErr(e); });
   };
@@ -71,7 +71,7 @@ export default function Fields() {
               {T.map(t => (
                 <div key={t.id} className={'list-btn' + (S.sel === t.id ? ' on' : '')} role="button" tabIndex={0} onClick={() => A.focusTal(t.id)} onKeyDown={e => e.key === 'Enter' && A.focusTal(t.id)}>
                   <span style={{ width: 38, height: 38, borderRadius: 9, background: cultColor(t.cultura), flex: 'none', display: 'grid', placeItems: 'center', color: '#fff', fontSize: 10.5, fontWeight: 700 }}>{t.id}</span>
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}><span style={{ fontSize: 13.5, fontWeight: 600 }}>{t.nome}</span><span style={{ fontSize: 12, color: 'var(--muted)' }}>{t.cultura}{t.variedade ? ' ' + t.variedade : ''} · {f1(areaHa(t.pts))} ha</span></div>
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}><span style={{ fontSize: 13.5, fontWeight: 600 }}>{t.nome}</span><span style={{ fontSize: 12, color: 'var(--muted)' }}>{t.cultura}{t.variedade ? ' ' + t.variedade : ''} · {f1(talArea(t))} ha</span></div>
                   {can && <button className="edit-ic ms" style={{ border: 'none', background: 'transparent' }} title="Editar talhão" aria-label={'Editar ' + t.id} onClick={e => { e.stopPropagation(); A.editTal(t); }}>edit</button>}
                 </div>
               ))}
@@ -80,7 +80,7 @@ export default function Fields() {
             {S.sel && T.find(t => t.id === S.sel) && (() => { const t = T.find(x => x.id === S.sel); const c = centroid(t.pts); return (
               <div className="card pad" style={{ gap: 8 }}>
                 <span className="ttl" style={{ fontSize: 14 }}>{t.id} · {t.nome}</span>
-                <span className="sub">Centro {fmtCoord(c)} · {t.pts.length} vértices · {f1(areaHa(t.pts))} ha</span>
+                <span className="sub">{t.pts.length ? `Centro ${fmtCoord(c)} · ${t.pts.length} vértices` : 'Sem contorno cadastrado'} · {f1(talArea(t))} ha</span>
                 <span className="sub">Plantio {t.plantio} · Colheita {t.colheita}</span>
               </div>
             ); })()}
@@ -113,7 +113,7 @@ export default function Fields() {
                 </div>
                 <div className="field">Cultura
                   <div className="chips" style={{ gap: 6 }}>
-                    {S.culturas.map(c => <button key={c.nome} className={'chip sm' + (S.df.cultura === c.nome ? ' sel' : '')} onClick={() => set(s => ({ df: { ...s.df, cultura: c.nome } }))}><i className="cdot" style={{ background: cultColor(c.nome) }} />{c.nome}</button>)}
+                    {S.culturas.map(c => <button key={c.id ?? c.nome} className={'chip sm' + ((api.isMock ? S.df.cultura === c.nome : S.df.culturaId === c.id) ? ' sel' : '')} onClick={() => set(s => ({ df: { ...s.df, cultura: c.nome, culturaId: c.id ?? null } }))}><i className="cdot" style={{ background: cultColor(c.nome) }} />{c.nome}{!api.isMock && c.variedade ? ' · ' + c.variedade : ''}</button>)}
                   </div>
                 </div>
                 <button className="btn btn-green btn-lg" onClick={saveTal} disabled={S.saving}><Icon n="check" />{S.saving ? 'Salvando…' : 'Salvar talhão'}</button>

@@ -134,20 +134,6 @@ export const MERCADO = [
   { cultura: 'Goiaba', mercado: 'Recife (PE)', preco: '3,40', moeda: 'BRL/kg', data: '17/11/2026', demanda: 'Média' }
 ];
 
-export const LOGISTICA = [
-  { origem: 'Petrolina (PE)', destino: 'Porto de Pecém (CE)', modal: 'Rodoviário refrigerado', tempo: '14 h', custo: 'R$ 6.800 / carga', transp: 'Frio Norte', sit: 'Ativa' },
-  { origem: 'Porto de Pecém (CE)', destino: 'Roterdã (Países Baixos)', modal: 'Marítimo · contêiner reefer', tempo: '11 dias', custo: 'US$ 4.900 / contêiner', transp: 'Armador parceiro', sit: 'Ativa' },
-  { origem: 'Petrolina (PE)', destino: 'CEAGESP (SP)', modal: 'Rodoviário refrigerado', tempo: '38 h', custo: 'R$ 9.200 / carga', transp: 'TransVale', sit: 'Ativa' },
-  { origem: 'Mossoró (RN)', destino: 'Porto de Natal (RN)', modal: 'Rodoviário refrigerado', tempo: '5 h', custo: 'R$ 2.100 / carga', transp: 'Potiguar Cargas', sit: 'Em revisão' }
-];
-
-export const ROTAS = [
-  { id: 'RT-0412', carga: 'Manga Palmer · 1.240 caixas de 4 kg', origem: 'Santa Helena · Packing house', destino: 'Porto de Pecém · CE', transp: 'Frio Norte', placa: 'PEX-4B21', prazo: 'Hoje, 22:00', eta: 'Chega em 6 h', e: 1, s: 'info', st: 'Em trânsito' },
-  { id: 'RT-0413', carga: 'Uva Vitória · 18 t', origem: 'Santa Helena · Câmara fria 2', destino: 'CEAGESP · São Paulo, SP', transp: 'TransVale', placa: 'PFL-7C04', prazo: 'Amanhã, 18:00', eta: 'Aguardando doca', e: 0, s: 'warn', st: 'Carregando' },
-  { id: 'RT-0409', carga: 'Melão amarelo · 22 t', origem: 'Três Irmãos · Packing house', destino: 'Porto de Natal · RN', transp: 'Potiguar Cargas', placa: 'QGT-2A88', prazo: 'Ontem, 14:00', eta: 'Atraso de 5 h', e: 2, s: 'crit', st: 'Atrasada' },
-  { id: 'RT-0405', carga: 'Manga Tommy Atkins · 20 t', origem: 'Santa Helena · Packing house', destino: 'Porto de Salvador · BA', transp: 'Frio Norte', placa: 'PEX-1D67', prazo: '17 nov, 09:00', eta: 'Entregue 08:12', e: 3, s: 'ok', st: 'Entregue' }
-];
-
 export const AUDIT = [
   ['19/11 14:22', 'tune', 'Marcos Ribeiro', 'alterou a faixa de temperatura recomendada da cultura', 'Uva → 20 – 30 °C', '177.38.12.4'],
   ['19/11 13:05', 'check_circle', 'Rafael Moura', 'reconheceu o alerta', 'Temperatura acima do recomendado · T-02', '189.44.201.17'],
@@ -201,7 +187,9 @@ export const ACC = {
   admin: { overview: 2, mapa: 2, mon: 2, faz: 2, tal: 2, col: 2, ia: 2, eq: 2, al: 2, mk: 2, adm: 2 },
   prod: { overview: 2, mapa: 2, mon: 2, faz: 2, tal: 2, col: 2, ia: 2, eq: 2, al: 2, mk: 2, adm: 0 },
   anal: { overview: 1, mapa: 1, mon: 1, faz: 0, tal: 0, col: 1, ia: 1, eq: 0, al: 1, mk: 2, adm: 0 },
-  oper: { overview: 1, mapa: 1, mon: 2, faz: 0, tal: 2, col: 2, ia: 0, eq: 2, al: 2, mk: 0, adm: 0 }
+  oper: { overview: 1, mapa: 1, mon: 2, faz: 0, tal: 2, col: 2, ia: 0, eq: 2, al: 2, mk: 0, adm: 0 },
+  // usuário COMUM do backend (e perfil desconhecido): somente consulta
+  comum: { overview: 1, mapa: 1, mon: 1, faz: 1, tal: 1, col: 1, ia: 1, eq: 1, al: 1, mk: 1, adm: 0 }
 };
 
 export const NAV = [
@@ -210,7 +198,7 @@ export const NAV = [
   ['mon', 'Monitoramento', 'monitoring'],
   ['faz', 'Fazendas', 'agriculture'],
   ['tal', 'Talhões', 'pentagon'],
-  ['col', 'Colheita e logística', 'local_shipping'],
+  ['col', 'Colheita', 'event_available'],
   ['ia', 'Predições de IA', 'auto_awesome'],
   ['eq', 'Equipamentos', 'sensors'],
   ['al', 'Alertas', 'notifications'],

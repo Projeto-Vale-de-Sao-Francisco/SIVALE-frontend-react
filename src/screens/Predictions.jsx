@@ -3,14 +3,16 @@ import { useApp } from '../state/store.jsx';
 import { DataTable, LineChart } from '../components/ui/index.jsx';
 import { f1, cultColor } from '../lib/format.js';
 import { janelaOf, fmtJanela } from './Overview.jsx';
+import PredictionsReal from './PredictionsReal.jsx';
 
 const PV = { Manga: [28.4, 't/ha'], Uva: [32, 't/ha'], Goiaba: [45, 't/ha'], 'Melão': [30, 't/ha'] };
 
 export default function Predictions() {
-  const { S, M } = useApp();
+  const { S, M, api } = useApp();
   const { T } = M;
   const [focusId, setFocusId] = useState(null);
   const ft = T.find(t => t.id === focusId) || T[0];
+  if (!api.isMock) return <PredictionsReal />;
 
   const janelas = T.map((t, i) => { const j = janelaOf(S, t, i); return { t, j, ...fmtJanela(j), cl: ((j[0] / 69) * 100).toFixed(1) + '%', cw: (((j[1] - j[0]) / 69) * 100).toFixed(1) + '%', el: ((j[2] / 69) * 100).toFixed(1) + '%', ew: (((Math.min(j[3], 69) - j[2]) / 69) * 100).toFixed(1) + '%' }; });
   const iaList = T.map((t, i) => { const p = PV[t.cultura] || [60, 'sc/ha'], d = [7.8, -4.2, 3.1, -6.5, 9.4, 1.2][i % 6]; const jw = janelas.find(j => j.t.id === t.id); return { id: t.id, nome: t.nome, cultura: t.cultura, prod: f1(p[0] * (1 + d / 200), 1) + ' ' + p[1], delta: (d > 0 ? '+' : '') + f1(d) + '%', dc: d > 0 ? '#2B7A3D' : '#B3321F', janela: jw ? jw.colTxt : t.colheita, conf: [91, 78, 84, 72, 93, 81][i % 6] }; });

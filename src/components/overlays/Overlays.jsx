@@ -2,10 +2,30 @@ import { useState } from 'react';
 import { useApp } from '../../state/store.jsx';
 import { Dialog, DialogHead, Icon, Seg } from '../ui/index.jsx';
 import { st, ini, download, slug } from '../../lib/format.js';
-import { centroid, areaHa } from '../../lib/geo.js';
+import { centroid, talArea } from '../../lib/geo.js';
 import AgroAPI from '../../api/client.js';
+import { readingsCsv, csvCell } from '../../state/telemetry.js';
 
 // ---------------- Formulários de cadastro ----------------
+const opts = pairs => pairs.map(([v, label]) => ({ v, label }));
+// no modo API os campos seguem o que o backend aceita
+function apiFields(modal, S) {
+  const today = new Date().toLocaleDateString('pt-BR');
+  if (modal === 'mercado') return [['culturaId', 'Cultura', '', { options: opts(S.culturas.map(c => [c.id, c.nome + (c.variedade ? ' · ' + c.variedade : '')])), full: true }], ['mercado', 'Mercado de destino', 'Porto ou cidade', { req: true }], ['pais', 'País de destino', 'Países Baixos', { req: true }], ['preco', 'Preço', '1,45', { req: true }], ['moeda', 'Moeda (3 letras)', 'BRL', { req: true }], ['unidade', 'Unidade de medida', 'kg', { req: true }], ['data', 'Data de referência', today, { req: true }], ['demanda', 'Demanda estimada (número)', '1200']];
+  if (modal === 'empresa') return [['nome', 'Razão social', 'Empresa Ltda.', { req: true, full: true }], ['fantasia', 'Nome fantasia', 'Opcional'], ['doc', 'CPF ou CNPJ', '00.000.000/0001-00', { req: true }], ['tel', 'Telefone', 'Opcional'], ['email', 'E-mail', 'Opcional', { type: 'email' }], ['tipo', 'Tipo', 'produtora', { req: true }], ['status', 'Status', 'ativo', { req: true }]];
+  if (modal === 'propriedade') {
+    const admin = !!(S.user && S.user.acessoGlobal);
+    const empresas = (S.apiEmpresas?.rows || []).map(e => [String(e.id), e.nome]);
+    return [
+      ...(admin ? [['empresaId', empresas.length ? 'Empresa' : 'Empresa (cadastre uma empresa antes)', '', { options: opts(empresas), full: true }]] : []),
+      ['nome', 'Nome da propriedade', 'Fazenda São José', { req: true, full: true }], ['mun', 'Município', 'Petrolina', { req: true }], ['uf', 'Estado', 'PE', { req: true }],
+      ['lat', 'Latitude (opcional)', '-9,3891'], ['lng', 'Longitude (opcional)', '-40,5030'], ['area', 'Área total', '850', { req: true }], ['status', 'Status', 'ativo', { req: true }]
+    ];
+  }
+  if (modal === 'usuario') return [['nome', 'Nome completo', 'Maria Oliveira', { req: true, full: true }], ['cpf', 'CPF', '000.000.000-00', { req: true }], ['tel', 'Telefone', '(87) 99999-0000', { req: true }], ['email', 'E-mail', 'maria@fazenda.com.br', { type: 'email', req: true, full: true }], ['senha', 'Senha (8+, com letra e número)', '••••••••', { type: 'password', req: true }], ['perfil', 'Perfil', '', { options: opts([['COMUM', 'Aguardando classificação'], ['PROPRIETARIO', 'Proprietário'], ['PRODUTOR', 'Produtor'], ['AGRONOMO', 'Agrônomo'], ['ADMIN', 'Administrador']]) }], ['escopo', 'Vínculo', 'Fazenda ou empresa', { req: true, full: true }], ['status', 'Status', '', { options: opts([['ATIVO', 'Ativo'], ['INATIVO', 'Inativo']]) }]];
+  return null;
+}
+
 const numDot = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; };
 
 function defs(S, M) {
@@ -16,7 +36,8 @@ function defs(S, M) {
     cultura: { title: 'Cadastrar cultura', fields: [['nome', 'Nome da cultura', 'Acerola', { req: true }], ['variedade', 'Variedade', 'Junko'], ['temp', 'Temperatura recomendada', '22 – 30 °C'], ['umid', 'Umidade recomendada', '60 – 80%'], ['ciclo', 'Ciclo médio de produção', '90 dias'], ['desc', 'Descrição', 'Mercado interno e polpa', { full: true }]] },
     sensor: { title: 'Cadastrar sensor IoT', fields: [['id', 'Código do sensor', 'SN-113', { req: true }], ['tipo', 'Tipo', 'Estação climática', { options: ['Estação climática', 'Sonda de solo', 'Pluviômetro', 'Sensor de pH'] }], ['tal', 'Talhão / lote', M.T[0] ? M.T[0].id : 'T-01', { options: M.T.map(t => ({ v: t.id, label: t.id + ' · ' + t.nome })), full: true }], ['lat', 'Latitude (vazio = centro do talhão)', '-9.3912'], ['lng', 'Longitude', '-40.5108'], ['inst', 'Data de instalação', new Date().toLocaleDateString('pt-BR')], ['status', 'Status', 'Online', { options: ['Online', 'Offline'] }]] },
     mercado: { title: 'Cadastrar dado de mercado', fields: [['cultura', 'Cultura', 'Manga', { options: cults }], ['mercado', 'Mercado de destino', 'Roterdã (Países Baixos)', { req: true }], ['preco', 'Preço médio', '1,45'], ['moeda', 'Moeda / unidade', 'EUR/kg'], ['data', 'Data de referência', new Date().toLocaleDateString('pt-BR')], ['demanda', 'Demanda estimada', 'Alta · 1.200 t/semana']] },
-    logistica: { title: 'Cadastrar informação logística', fields: [['origem', 'Origem', 'Petrolina (PE)', { req: true }], ['destino', 'Destino', 'Porto de Salvador (BA)'], ['modal', 'Modal de transporte', 'Rodoviário refrigerado', { full: true }], ['tempo', 'Tempo estimado', '12 h'], ['custo', 'Custo estimado', 'R$ 5.400 / carga'], ['transp', 'Empresa transportadora', 'TransVale'], ['sit', 'Situação', 'Ativa', { options: ['Ativa', 'Em revisão', 'Encerrada'] }]] },
+    empresa: { title: S.editId ? 'Editar empresa' : 'Cadastrar empresa', fields: [] },
+    propriedade: { title: S.editId ? 'Editar propriedade' : 'Cadastrar propriedade', fields: [] },
     talhao: { title: 'Editar talhão ' + (S.editId || ''), fields: [['nome', 'Nome do talhão', 'Talhão Norte', { req: true, full: true }], ['cultura', 'Cultura', 'Manga', { options: cults }], ['variedade', 'Variedade', 'Palmer'], ['plantio', 'Data do plantio', '12 jul 26'], ['colheita', 'Previsão de colheita', '05 dez 26']] },
     usuario: { title: 'Cadastrar usuário', fields: [['nome', 'Nome completo', 'Maria Oliveira', { req: true, full: true }], ['cpf', 'CPF', '000.000.000-00'], ['tel', 'Telefone', '(87) 99999-0000'], ['email', 'E-mail', 'maria@fazenda.com.br', { type: 'email', req: true, full: true }], ['senha', 'Senha', '••••••••', { type: 'password' }], ['perfil', 'Tipo de usuário', 'Operador', { options: ['Administrador', 'Produtor', 'Analista', 'Operador'] }], ['escopo', 'Empresa / propriedade vinculada', 'Fazenda Santa Helena', { options: ['Todas as propriedades', ...S.fazendas.map(f => f.nome)] }], ['status', 'Status', 'Convite pendente', { options: ['Ativo', 'Inativo', 'Convite pendente'] }]] }
   };
@@ -24,9 +45,17 @@ function defs(S, M) {
 
 export function FormModal() {
   const { S, M, set, A } = useApp();
-  const md = S.modal && defs(S, M)[S.modal];
+  let md = S.modal && defs(S, M)[S.modal];
   if (!md) return null;
-  const close = () => set({ modal: null, modalErr: '', mf: {} });
+  const backendFields = !AgroAPI.isMock && apiFields(S.modal, S);
+  if (backendFields) md = { ...md, fields: backendFields };
+  // o backend só permite alterar nome e previsão de colheita de um talhão
+  if (!AgroAPI.isMock && S.modal === 'talhao') md = { ...md, fields: md.fields.filter(f => f[0] === 'nome' || f[0] === 'colheita') };
+  if (!AgroAPI.isMock && S.modal === 'sensor') {
+    const byKey = Object.fromEntries(md.fields.map(f => [f[0], f]));
+    md = { ...md, fields: [byKey.id, ['modelo', 'Modelo do equipamento', 'ESP32-DHT22', { req: true }], ['tipo', 'Tipo', 'temperatura_umidade', { options: [{ v: 'temperatura_umidade', label: 'Temperatura e umidade' }, { v: 'umidade_solo', label: 'Umidade do solo' }] }], byKey.tal, byKey.inst, ['status', 'Status', 'Ativo', { options: ['Ativo', 'Inativo'] }]] };
+  }
+  const close = () => set({ modal: null, modalErr: '', mf: {}, mfInit: null, editId: null });
   const val = (k, f) => {
     if (S.mf[k] != null) return S.mf[k];
     const o = f[3] && f[3].options;
@@ -42,7 +71,29 @@ export function FormModal() {
       if (f[3] && f[3].req && !v) return set({ modalErr: 'Preencha o campo “' + f[1] + '”.' });
       m[f[0]] = v || '—';
     }
-    const RES = { fazenda: 'propriedades', produtor: 'produtores', cultura: 'culturas', mercado: 'mercado', logistica: 'logistica', usuario: 'usuarios', sensor: 'sensores' };
+    if (backendFields) {
+      const kind = S.modal;
+      const obj = { ...m };
+      if (kind === 'mercado') obj.culturaId = Number(m.culturaId) || null;
+      if (kind === 'usuario') obj.senha = S.mf.senha || '';
+      // edição: compara com os valores de quando o formulário abriu (S.mfInit)
+      if (kind === 'empresa' || kind === 'propriedade') {
+        const raw = Object.fromEntries(md.fields.map(f => [f[0], String(val(f[0], f) ?? '').trim()]));
+        const before = S.mfInit || {};
+        const api = kind === 'empresa' ? AgroAPI.empresas : AgroAPI.propriedades;
+        const run = S.editId ? api.update(S.editId, { ...before, ...raw }, before, { admin: !!(S.user && S.user.acessoGlobal) }) : api.create(raw);
+        set({ saving: true, modalErr: '' });
+        return run
+          .then(() => { set({ modal: null, mf: {}, mfInit: null, editId: null, saving: false }); if (kind === 'empresa') A.loadEmpresas(); else A.refreshMe(); A.showToast(kind === 'empresa' ? 'Empresa salva.' : 'Propriedade salva.'); })
+          .catch(e => set({ saving: false, modalErr: e.message || 'Não foi possível salvar.' }));
+      }
+      const [resource, reload, done] = { mercado: ['mercado', A.loadMarket, 'Registro de mercado salvo.'], usuario: ['usuarios', A.loadUsers, 'Usuário cadastrado.'] }[kind];
+      set({ saving: true, modalErr: '' });
+      return AgroAPI[resource].create(obj)
+        .then(() => { set({ modal: null, mf: {}, saving: false }); reload(); A.showToast(done); })
+        .catch(e => set({ saving: false, modalErr: e.message || 'Não foi possível salvar.' }));
+    }
+    const RES = { fazenda: 'propriedades', produtor: 'produtores', cultura: 'culturas', mercado: 'mercado', usuario: 'usuarios', sensor: 'sensores' };
     const add = (key, obj, after) => {
       set({ saving: true, modalErr: '' });
       AgroAPI[RES[S.modal]].create(obj)
@@ -59,11 +110,16 @@ export function FormModal() {
     } else if (S.modal === 'produtor') add('produtores', m);
     else if (S.modal === 'cultura') add('culturas', m);
     else if (S.modal === 'mercado') add('mercadoRegs', m);
-    else if (S.modal === 'logistica') add('logInfos', m);
     else if (S.modal === 'usuario') add('usuarios', { ...m, senha: undefined, ult: '—', status: m.status === '—' ? 'Convite pendente' : m.status });
     else if (S.modal === 'sensor') {
       const t = M.T.find(x => x.id === m.tal) || M.T[0];
       if (!t) return set({ modalErr: 'Cadastre um talhão antes de adicionar sensores.' });
+      if (!AgroAPI.isMock) {
+        set({ saving: true, modalErr: '' });
+        return AgroAPI.sensores.create({ id: m.id, modelo: m.modelo, tipo: m.tipo, talApiId: t.apiId, inst: m.inst, status: m.status })
+          .then(() => { set({ modal: null, mf: {}, saving: false }); A.loadDevices(); A.showToast('Sensor ' + m.id + ' cadastrado em ' + t.id + '.'); })
+          .catch(e => set({ saving: false, modalErr: e.message || 'Não foi possível salvar.' }));
+      }
       const c = centroid(t.pts);
       const obj = { id: m.id, tipo: m.tipo === '—' ? 'Estação climática' : m.tipo, talId: t.id, tal: t.id, farmId: M.farm.id, prop: M.farm.nome, lat: numDot(m.lat) ?? c[0], lng: numDot(m.lng) ?? c[1], inst: m.inst, status: m.status, off: /off/i.test(m.status), bat: 100, sinal: -70, fw: 'v2.4.0', novo: true };
       set({ saving: true, modalErr: '' });
@@ -77,10 +133,12 @@ export function FormModal() {
     } else if (S.modal === 'talhao') {
       const t0 = S.talhoes.find(t => t.id === S.editId && t.farmId === M.farm.id);
       if (!t0) return close();
-      const upd = { ...t0, nome: m.nome, cultura: m.cultura, variedade: m.variedade === '—' ? '' : m.variedade, plantio: m.plantio, colheita: m.colheita };
+      const upd = AgroAPI.isMock
+        ? { ...t0, nome: m.nome, cultura: m.cultura, variedade: m.variedade === '—' ? '' : m.variedade, plantio: m.plantio, colheita: m.colheita }
+        : { ...t0, nome: m.nome, colheita: m.colheita };
       set({ saving: true });
       AgroAPI.talhoes.update(upd)
-        .then(() => { set(s => ({ talhoes: s.talhoes.map(t => (t === t0 ? upd : t)), modal: null, mf: {}, saving: false })); A.showToast('Talhão ' + S.editId + ' atualizado.'); })
+        .then(saved => { set(s => ({ talhoes: s.talhoes.map(t => (t === t0 ? (!AgroAPI.isMock && saved ? saved : upd) : t)), modal: null, mf: {}, saving: false })); A.showToast('Talhão ' + S.editId + ' atualizado.'); })
         .catch(e => set({ saving: false, modalErr: e.message }));
     }
   };
@@ -117,7 +175,7 @@ export function FormModal() {
       </form>
       {S.modalErr && <span className="notice err" style={{ padding: '8px 10px', fontSize: 12.5 }}>{S.modalErr}</span>}
       <div className="dialog-f">
-        {S.modal === 'talhao' && <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={del}><Icon n="delete" size={17} />Excluir</button>}
+        {S.modal === 'talhao' && AgroAPI.isMock && <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={del}><Icon n="delete" size={17} />Excluir</button>}
         <button className="btn btn-ghost" onClick={close}>Cancelar</button>
         <button className="btn btn-green" onClick={save} disabled={S.saving}>{S.saving ? 'Salvando…' : 'Salvar'}</button>
       </div>
@@ -158,7 +216,7 @@ export function FarmPicker() {
       </div>
       <div className="between" style={{ paddingTop: 10, borderTop: '1px solid var(--line2)' }}>
         <span className="sub">{S.fazendas.length} propriedades cadastradas</span>
-        {M.acc.faz === 2 && <button className="btn btn-ghost" onClick={() => set({ farmModal: false, modal: 'fazenda', mf: {}, modalErr: '' })}><Icon n="add" />Adicionar propriedade</button>}
+        {AgroAPI.isMock && M.acc.faz === 2 && <button className="btn btn-ghost" onClick={() => set({ farmModal: false, modal: 'fazenda', mf: {}, modalErr: '' })}><Icon n="add" />Adicionar propriedade</button>}
       </div>
     </Dialog>
   );
@@ -200,12 +258,37 @@ export function ExportDialog() {
   const { S, M, set, A } = useApp();
   const [ds, setDs] = useState('leituras');
   const [per, setPer] = useState('7d');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   if (!S.exportOpen) return null;
   const close = () => set({ exportOpen: false });
   const hrs = { '24h': [24, 1], '7d': [168, 1], '30d': [120, 6] }[per];
-  const opts = [['leituras', 'Leituras dos sensores', 'Temperatura, umidade, umidade do solo e pH por sensor', 'monitoring', 'CSV'], ['talhoes', 'Talhões', 'Contornos reais com cultura e datas, para GIS', 'pentagon', 'GeoJSON'], ['alertas', 'Alertas', 'Alertas da propriedade com severidade e status', 'notifications', 'CSV']];
-  const info = ds === 'leituras' ? (M.sens.length * hrs[0]).toLocaleString('pt-BR') + ' linhas' : ds === 'talhoes' ? M.T.length + ' talhões' : M.notifAlerts.length + ' alertas';
+  const opts = [['leituras', 'Leituras dos sensores', 'Temperatura, umidade, umidade do solo e pH por sensor', 'monitoring', 'CSV'], ['talhoes', 'Talhões', 'Contornos reais com cultura e datas, para GIS', 'pentagon', 'GeoJSON'], ['alertas', 'Alertas', 'Alertas da propriedade com severidade e status', 'notifications', 'CSV']]
+    .map(o => (AgroAPI.isMock ? o : o[0] === 'leituras' ? [o[0], o[1], 'Temperatura, umidade do ar e do solo (%) registradas no banco', o[3], o[4]] : o[0] === 'alertas' ? [o[0], 'Alertas ativos', o[2], o[3], o[4]] : o))
+    .filter(o => o[0] !== 'alertas' || M.alertsReady);
+  const info = ds === 'leituras' ? (AgroAPI.isMock ? (M.sens.length * hrs[0]).toLocaleString('pt-BR') + ' linhas' : 'Leituras registradas no período') : ds === 'talhoes' ? M.T.filter(t => t.pts.length >= 3).length + ' talhões com contorno' : M.notifAlerts.length + ' alertas';
+  // API: busca as leituras de cada talhão; arquivo incompleto não é baixado
+  const exportReadings = async () => {
+    setBusy(true); setErr('');
+    try {
+      const end = Date.now(), range = { dataInicio: new Date(end - { '24h': 24, '7d': 168, '30d': 720 }[per] * 3600000).toISOString(), dataFim: new Date(end).toISOString() };
+      const rows = [];
+      const fast = await AgroAPI.leituras.exportar({ propriedadeId: M.farm.id, ...range });
+      if (fast.truncated) throw new Error('Há leituras demais para exportar por completo. Escolha um período menor.');
+      rows.push(...fast.rows);
+      if (fast.legacy) for (const t of M.T) {
+        const r = await AgroAPI.leituras.todas({ talhaoId: t.apiId, ...range });
+        if (r.truncated) throw new Error('Há leituras demais para exportar por completo. Escolha um período menor.');
+        rows.push(...r.rows);
+      }
+      if (!rows.length) throw new Error('Nenhuma leitura registrada no período.');
+      download('leituras-' + slug(M.farm.nome) + '-' + per + '.csv', 'text/csv', readingsCsv(rows.map(r => ({ ...r, talId: (M.T.find(t => (t.ref || t.id) === r.talId) || {}).id || r.talId })), Object.fromEntries(M.T.map(t => [t.id, t.cultura]))));
+      close();
+      A.showToast(rows.length + ' leituras exportadas.');
+    } catch (e) { setErr(e.message || 'Não foi possível exportar.'); } finally { setBusy(false); }
+  };
   const go = () => {
+    if (ds === 'leituras' && !AgroAPI.isMock) return exportReadings();
     const sl = slug(M.farm.nome);
     if (ds === 'leituras') {
       const now = Date.now(), rows = ['sensor,talhao,cultura,data_hora,temperatura,umidade,umidade_solo,ph'];
@@ -218,10 +301,10 @@ export function ExportDialog() {
       download('leituras-' + sl + '-' + per + '.csv', 'text/csv', rows.join('\n'));
     } else if (ds === 'talhoes') {
       const geo = AgroAPI._internals.toGeoRing;
-      download('talhoes-' + sl + '.geojson', 'application/geo+json', JSON.stringify({ type: 'FeatureCollection', features: M.T.map(t => ({ type: 'Feature', properties: { codigo: t.id, nome: t.nome, cultura: t.cultura, variedade: t.variedade || null, data_plantio: t.plantio, previsao_colheita: t.colheita, area_ha: +areaHa(t.pts).toFixed(2) }, geometry: { type: 'Polygon', coordinates: [geo(t.pts)] } })) }, null, 2));
+      download('talhoes-' + sl + '.geojson', 'application/geo+json', JSON.stringify({ type: 'FeatureCollection', features: M.T.filter(t => t.pts.length >= 3).map(t => ({ type: 'Feature', properties: { codigo: t.id, nome: t.nome, cultura: t.cultura, variedade: t.variedade || null, data_plantio: t.plantio, previsao_colheita: t.colheita, area_ha: +talArea(t).toFixed(2) }, geometry: { type: 'Polygon', coordinates: [geo(t.pts)] } })) }, null, 2));
     } else {
-      const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
-      download('alertas-' + sl + '.csv', 'text/csv', ['severidade,titulo,descricao,talhao,quando,reconhecido'].concat(M.notifAlerts.map(a => [a.sev, a.title, a.desc, a.tal, a.hora, M.isAcked(a) ? 'sim' : 'nao'].map(esc).join(','))).join('\n'));
+      const esc = v => (AgroAPI.isMock ? '"' + String(v).replace(/"/g, '""') + '"' : csvCell(String(v)));
+      download('alertas-' + sl + '.csv', 'text/csv', ['severidade,titulo,descricao,talhao,quando,reconhecido'].concat(M.notifAlerts.map(a => [a.sev, a.title, a.desc, a.tal, a.quando || a.hora, M.isAcked(a) ? 'sim' : 'nao'].map(esc).join(','))).join('\n'));
     }
     close();
     A.showToast('Arquivo gerado e baixado.');
@@ -243,8 +326,9 @@ export function ExportDialog() {
           <Seg items={[{ v: '24h', label: '24 h' }, { v: '7d', label: '7 dias' }, { v: '30d', label: '30 dias' }]} value={per} onChange={setPer} />
         </div>
       )}
+      {err && <span className="notice err" style={{ padding: '8px 10px', fontSize: 12.5 }}>{err}</span>}
       <div className="between wrap"><span className="sub">{info}</span>
-        <div className="row"><button className="btn btn-ghost" onClick={close}>Cancelar</button><button className="btn btn-green" onClick={go}><Icon n="download" />Baixar arquivo</button></div>
+        <div className="row"><button className="btn btn-ghost" onClick={close}>Cancelar</button><button className="btn btn-green" onClick={go} disabled={busy}><Icon n="download" />{busy ? 'Gerando…' : 'Baixar arquivo'}</button></div>
       </div>
     </Dialog>
   );

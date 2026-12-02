@@ -15,6 +15,9 @@ export function areaHa(pts) {
   return Math.abs((a * R * R) / 2) / 10000;
 }
 
+/** Área cadastrada no backend; sem ela, a área do desenho. */
+export const talArea = t => t.area ?? areaHa(t.pts);
+
 /** Centroide simples (média dos vértices). */
 export function centroid(pts) {
   if (!pts || !pts.length) return [0, 0];

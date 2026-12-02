@@ -27,13 +27,13 @@ export function Sidebar() {
   );
 }
 
-const SUBS = (S, M) => ({
-  overview: `${M.farm.nome} · ${M.farm.mun}, ${M.farm.uf} · atualizado há 3 s`,
+const SUBS = (S, M, isMock) => ({
+  overview: `${M.farm.nome} · ${M.farm.mun}, ${M.farm.uf}${isMock ? ' · atualizado há 3 s' : ''}`,
   mapa: 'Telemetria, umidade e temperatura por talhão',
   mon: 'Leituras em tempo real e histórico dos sensores',
   faz: 'Cadastro de fazendas, produtores e culturas',
   tal: 'Demarque talhões no mapa real e defina a cultura',
-  col: S.colTab === 'reg' ? 'Organize os registros e acompanhe o andamento de cada cultivo' : 'Acompanhe rotas, prazos e o andamento das operações de cada colheita.',
+  col: 'Organize os registros e acompanhe o andamento de cada cultivo',
   ia: 'Do comportamento do cultivo às oportunidades de mercado.',
   eq: 'Dispositivos e sensores',
   al: 'Alertas e planejamento da propriedade selecionada.',
@@ -42,17 +42,17 @@ const SUBS = (S, M) => ({
 });
 
 export function Header() {
-  const { S, M, set } = useApp();
+  const { S, M, set, api } = useApp();
   const title = (NAV.find(n => n[0] === S.screen) || NAV[0])[1];
   return (
     <header className="hdr">
-      <div className="hdr-title"><h1>{title}</h1><span>{SUBS(S, M)[S.screen]}</span></div>
+      <div className="hdr-title"><h1>{title}</h1><span>{SUBS(S, M, api.isMock)[S.screen]}</span></div>
       <div className="hdr-actions">
         <button className="pill farm" onClick={() => set({ farmModal: true, farmQ: '' })} aria-label="Trocar propriedade">
           <Icon n="agriculture" style={{ color: 'var(--green)' }} /><span className="txt">{M.farm.nome}</span><Icon n="unfold_more" style={{ color: 'var(--muted2)', marginLeft: 'auto' }} />
         </button>
         <span className="pill hide-m"><Icon n="badge" size={17} style={{ color: '#2563A0' }} />{M.role.label}</span>
-        <span className="pill hide-m"><span className="dot-live" />{M.online}/{M.sens.length} sensores online</span>
+        {M.sensorsReady && <span className="pill hide-m">{api.isMock && <span className="dot-live" />}{M.online}/{M.sens.length} sensores {api.isMock ? 'online' : 'ativos'}</span>}
         <button className="icon-btn" onClick={() => set(s => ({ notifOpen: !s.notifOpen }))} aria-label="Notificações">
           <Icon n="notifications" />{M.notifAlerts.some(a => !M.isAcked(a) && !S.readAll[a.key]) && <span className="ndot" />}
         </button>

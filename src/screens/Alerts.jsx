@@ -7,8 +7,15 @@ export default function Alerts() {
   const { S, M, set, api, A } = useApp();
   const af = S.alertFilter;
   const canAck = M.acc.al === 2;
+  const canResolve = !api.isMock && M.access.caps.alertsResolver;
+  const resolve = a => {
+    set({ resolving: a.key });
+    api.alertas.resolver(a.key)
+      .then(() => { set(s => ({ resolving: null, apiAlerts: (s.apiAlerts || []).filter(x => x.key !== a.key) })); A.showToast('Alerta resolvido.'); })
+      .catch(e => { set({ resolving: null }); A.apiErr(e); });
+  };
   const list = M.aBase.filter(a => af === 'todos' || a.sev === af);
-  const plan = mockPlan(M.alertFarmObj.id);
+  const plan = api.isMock ? mockPlan(M.alertFarmObj.id) : [];
   const ack = a => {
     if (M.isAcked(a) || !canAck) return;
     set(s => ({ acked: { ...s.acked, [a.key]: true } }));
@@ -32,17 +39,20 @@ export default function Alerts() {
                 <span style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.45 }}>{a.desc}</span>
                 <div className="between wrap" style={{ marginTop: 4 }}>
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>{a.tal}</span>
-                  {canAck
-                    ? <button className="btn btn-ghost" style={{ padding: '5px 10px', fontSize: 12, borderRadius: 8 }} onClick={() => ack(a)} disabled={done}>{done ? <><Icon n="check" size={15} />Reconhecido</> : 'Reconhecer'}</button>
-                    : <span style={{ fontSize: 12, color: 'var(--muted2)' }}>{done ? 'Reconhecido' : 'Somente leitura'}</span>}
+                  <span className="row" style={{ gap: 6 }}>
+                    {canAck
+                      ? <button className="btn btn-ghost" style={{ padding: '5px 10px', fontSize: 12, borderRadius: 8 }} onClick={() => ack(a)} disabled={done}>{done ? <><Icon n="check" size={15} />Reconhecido</> : 'Reconhecer'}</button>
+                      : <span style={{ fontSize: 12, color: 'var(--muted2)' }}>{done ? 'Reconhecido' : 'Somente leitura'}</span>}
+                    {canResolve && <button className="btn btn-ghost" style={{ padding: '5px 10px', fontSize: 12, borderRadius: 8 }} onClick={() => resolve(a)} disabled={S.resolving === a.key}>{S.resolving === a.key ? 'Resolvendo…' : 'Resolver'}</button>}
+                  </span>
                 </div>
               </div>
             </div>
           ); })}
-          {!list.length && <div className="card"><div className="empty">Nenhum alerta {af !== 'todos' ? 'nesta categoria' : 'para esta propriedade'}.</div></div>}
+          {!list.length && <div className="card"><div className="empty">{!M.alertsReady ? 'Alertas indisponíveis no momento.' : 'Nenhum alerta ' + (af !== 'todos' ? 'nesta categoria' : 'para esta propriedade') + '.'}</div></div>}
         </div>
         <div className="card pad" style={{ gap: 16 }}>
-          <div className="tblock"><h3 className="ttl">Planejamento · próximos 7 dias</h3><span className="sub">Ações sugeridas a partir dos alertas de {M.alertFarmObj.nome}</span></div>
+          <div className="tblock"><h3 className="ttl">Planejamento · próximos 7 dias</h3>{api.isMock && <span className="sub">Ações sugeridas a partir dos alertas de {M.alertFarmObj.nome}</span>}</div>
           {plan.map(d => (
             <div key={d.dia} style={{ display: 'grid', gridTemplateColumns: '54px 1fr', gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, paddingTop: 2 }}><span style={{ fontSize: 11, color: 'var(--muted2)', textTransform: 'uppercase' }}>{d.dow}</span><span style={{ fontSize: 20, fontWeight: 600 }}>{d.dia}</span></div>
@@ -56,7 +66,7 @@ export default function Alerts() {
               </div>
             </div>
           ))}
-          {!plan.length && <span className="empty">Sem ações planejadas.</span>}
+          {!plan.length && <span className="empty">{api.isMock ? 'Sem ações planejadas.' : 'Planejamento indisponível: o backend não oferece este serviço.'}</span>}
         </div>
       </div>
     </div>
